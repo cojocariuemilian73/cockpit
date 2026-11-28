@@ -16,6 +16,8 @@ export const DEFAULT_RULES: Rule[] = [
   { id: "m-liq", kind: "metric", enabled: true, metric: "liquidityUsd", op: "min", value: 50_000, severity: "block" },
   { id: "m-dev", kind: "metric", enabled: true, metric: "devHoldPct", op: "max", value: 5, severity: "block" },
   { id: "m-bundle", kind: "metric", enabled: true, metric: "bundlePct", op: "max", value: 15, severity: "block" },
+  { id: "m-insider", kind: "metric", enabled: true, metric: "insiderPct", op: "max", value: 20, severity: "warn" },
+  { id: "m-devdead", kind: "metric", enabled: true, metric: "devDead", op: "max", value: 2, severity: "warn" },
   { id: "m-top10", kind: "metric", enabled: true, metric: "top10Pct", op: "max", value: 30, severity: "warn" },
   { id: "m-holders", kind: "metric", enabled: true, metric: "holders", op: "min", value: 300, severity: "warn" },
   { id: "m-age", kind: "metric", enabled: true, metric: "ageMin", op: "min", value: 30, severity: "warn" },

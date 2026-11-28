@@ -403,6 +403,13 @@ table.grid td.actions { display: flex; gap: 4px; justify-content: flex-end; alig
 .chk { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; padding: 1px 0; }
 .chk-fail .num { color: var(--fail); }
 .chk-warn .num { color: var(--warn); }
+.holders-wrap { display: flex; flex-direction: column; }
+.insiders { padding: 0 12px 14px; min-width: 0; }
+.insiders dl { margin: 4px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 16px; }
+.insiders dl > div { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.insiders dt { color: var(--text-3); }
+.insiders dd { margin: 0; }
+.fail-t { color: var(--fail); }
 .chk-na { margin: 2px 0 0; font-size: 11.5px; color: var(--text-3); }
 .chk-na b { font-family: var(--mono); font-weight: 500; color: var(--text-2); margin-right: 4px; }
 .tag-demo { flex: none; height: 18px; padding: 0 6px; display: inline-flex; align-items: center; border-radius: 3px; border: 1px dashed rgba(242, 179, 61, 0.5); color: var(--warn); font-size: 10.5px; font-weight: 600; margin-left: auto; }

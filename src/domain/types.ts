@@ -8,6 +8,8 @@ export type Metric =
   | "top10Pct"
   | "devHoldPct"
   | "bundlePct"
+  | "insiderPct"
+  | "devDead"
   | "buyRatioPct";
 
 export type Flag = "mintRenounced" | "freezeRenounced" | "lpBurned";
@@ -40,6 +42,8 @@ export interface Token {
   socials?: { x?: string; telegram?: string; web?: string };
   /** raportul RugCheck (doar Solana) */
   rug?: { score: number; lpLockedPct?: number; risks: { name: string; level: string }[]; top10High: boolean };
+  /** insiderii după RugCheck (doar Solana): creatorul, rețelele de portofele legate între ele, celelalte monede ale dev-ului */
+  insiders?: { creator?: string; wallets: number; networks: { size: number; type: string; pct: number }[]; devTokens?: { mint: string; mcapUsd: number; createdAt: number }[] };
 }
 
 export interface Tweet {

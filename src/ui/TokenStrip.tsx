@@ -44,6 +44,7 @@ export function TokenStrip({ token, starred, onStar }: { token: Token; starred: 
   }
   const top10 = token.metrics.top10Pct;
   const lp = token.rug?.lpLockedPct;
+  const ins = token.metrics.insiderPct;
   return (
     <div className="strip">
       <TokenLogo token={token} size={30} />
@@ -69,6 +70,7 @@ export function TokenStrip({ token, starred, onStar }: { token: Token; starred: 
         <Badge ok={token.flags.freezeRenounced} label={["Freeze off", "Freeze ON", "Freeze N/A"]} />
         <Badge ok={token.flags.lpBurned} label={lp !== undefined ? `LP ${Math.round(lp)}% blocat` : ["LP burned", "LP neblocat", "LP N/A"]} title={lp !== undefined ? `LP blocat/ars: ${lp.toFixed(1)}%` : undefined} />
         <Badge ok={top10 === undefined ? undefined : top10 < 30} label={top10 !== undefined ? `Top10 ${top10.toFixed(0)}%` : "Top10"} />
+        <Badge ok={ins === undefined ? undefined : ins <= 20} label={ins !== undefined ? `Insideri ${Math.round(ins)}%` : "Insideri N/A"} title={ins !== undefined ? "Cât dețin portofelele legate între ele (RugCheck)" : undefined} />
         {token.rug && <Badge ok={token.rug.score < 5} label={`RC ${token.rug.score}/10`} title={`RugCheck: ${token.rug.risks.map((r) => r.name).join(", ") || "fără riscuri"}`} />}
         {token.socials?.x && <a className="sbadge sbadge-link" href={token.socials.x} target="_blank" rel="noreferrer noopener">X <ExternalLink size={10} strokeWidth={2} /></a>}
         {token.source === "mock" && <span className="sbadge sbadge-unk">Demo</span>}

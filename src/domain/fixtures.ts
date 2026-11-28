@@ -7,7 +7,7 @@ export const NOW = new Date("2026-11-27T12:00:00").getTime();
 
 export const goodToken: Token = {
   id: "a", ca: "a", chain: "solana", symbol: "A", name: "A", priceUsd: 1, change1hPct: 2, change5mPct: 1, source: "mock", updatedAt: NOW,
-  metrics: { liquidityUsd: 150_000, mcapUsd: 1e6, ageMin: 400, holders: 3000, top10Pct: 18, devHoldPct: 0, bundlePct: 2, buyRatioPct: 55 },
+  metrics: { liquidityUsd: 150_000, mcapUsd: 1e6, ageMin: 400, holders: 3000, top10Pct: 18, devHoldPct: 0, bundlePct: 2, insiderPct: 0, devDead: 0, buyRatioPct: 55 },
   flags: { mintRenounced: true, freezeRenounced: true, lpBurned: true },
   txns5m: { buys: 70, sells: 30 },
 };

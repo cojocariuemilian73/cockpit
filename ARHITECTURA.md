@@ -23,7 +23,7 @@ src/
                      applyExitPlan: 2x Auto-Breakeven → TP parțial → stop / trailing → timp · avgEntry
   data/            marginile: rețea
     adapters.ts      contractele MarketDataAdapter · SecurityAdapter · SocialFeedAdapter
-    market.ts        marketData (DexScreener + GeckoTerminal + demo) · security (GeckoTerminal + RugCheck)
+    market.ts        marketData (DexScreener + GeckoTerminal + demo) · security (GeckoTerminal + RugCheck + insideri)
     x.ts             socialFeed: proxy X (VITE_X_PROXY) sau feed DEMO cu conturi inventate; include Wallet Tracker
     live.ts · mock.ts · wallets.ts   sursele propriu-zise (cache limitat la 300 de intrări)
   store/
@@ -57,7 +57,7 @@ src/
 
 ## Starea
 
-- **Durabilă** (`Durable`), salvată în `localStorage` (`cockpit.v4`, în același format ca exportul): mod, rețea, numerar, capital, reguli, idei, trade-uri, ordine, alerte, setări, tokenuri, watchlist, portofele urmărite, `brakeHits`, `tiltHiddenDay`. La pornire trece prin aceeași validare ca un import.
+- **Durabilă** (`Durable`), salvată în `localStorage` (`cockpit.v5`, în același format ca exportul; o stare `cockpit.v4` primește o dată regulile de insideri): mod, rețea, numerar, capital, reguli, idei, trade-uri, ordine, alerte, setări, tokenuri, watchlist, portofele urmărite, `brakeHits`, `tiltHiddenDay`. La pornire trece prin aceeași validare ca un import.
 - **Efemeră** (`eph`): confirmarea de cumpărare, Sell 100% în așteptare, filtrele radarului, filtrul X, Undo, ultimul nonce. Se curăță la schimbarea tokenului (confirmările), a rețelei, la Reset Demo și la Import.
 - **Numerarul urmează registrul:** `cash = capital − Σ intrări + Σ încasări`. E verificat ca invariant după fiecare acțiune din testul cu 400 de pași aleatori.
 
@@ -68,6 +68,15 @@ src/
 - Cooldown, limite de sesiune și teză obligatorie, recalculate mereu din trade-uri.
 - Cumpărarea nu are scurtătură de tastatură; tastele 1–4 doar aleg suma.
 
+## Insiderii
+
+Pentru tokenul selectat (doar Solana), raportul complet RugCheck dă:
+- `devHoldPct`: cât deține acum creatorul.
+- `insiderPct`: cât dețin portofelele legate prin transferuri.
+- `devDead`: câte alte monede ale creatorului au market cap sub 10k$.
+
+`parseInsiders` le transformă în procente din supply. Ce raportul nu dă rămâne N/A, nu 0. Regulile implicite `m-insider` (≤ 20%) și `m-devdead` (≤ 2) cer confirmare. Peste 30% insideri sau ≥ 3 monede moarte urcă scorul de risc. Bundle-ul la lansare rămâne N/A, pentru că nu are o sursă gratuită. Pump.fun blochează cererile din browser.
+
 ## Graficul la eroare
 
 La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă există lumânări, rămân cu eticheta „Fallback local”; dacă lipsește biblioteca sau istoricul, seria e desenată în SVG din prețurile deja primite (buffer de 300), cu markere și reperele Avg Entry / preț. „Reîncearcă” reia importul și cererea. Mesajul apare doar când nu există nicio serie.
@@ -77,7 +86,7 @@ La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă exi
 - Execuția: pe hârtie, cu alunecarea ca cost maxim. LIVE nu are portofel, RPC sau semnare.
 - Tokenurile demo, istoricul și banda lor: generate din seed.
 - Feed-ul X și Wallet Tracker: DEMO, cu conturi inventate, până la un proxy propriu.
-- Dev și bundle: fără sursă gratuită (apar ca N/A).
+- Bundle la lansare: fără sursă gratuită (apare ca N/A). Istoricul dev-ului vine doar când RugCheck îl are.
 - Numerarul DEMO e ținut în $; afișarea în SOL urmează prețul SOL (10 SOL exact la pornire și la Reset).
 
-Pornire: `npm run dev` (port 5190) · teste: `npm test` (64) · publicare: `npm run deploy`.
+Pornire: `npm run dev` (port 5190) · teste: `npm test` (69) · publicare: `npm run deploy`.

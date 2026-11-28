@@ -21,20 +21,26 @@ function make(sym: string, name: string, price: number, vol: number, t: Omit<Tok
   return { id: ca, ca, chain: "solana", symbol: sym, name, priceUsd: price, source: "mock", updatedAt: 0, ...t };
 }
 
+/** Insiderii demo derivă din bundle și top 10: fără apeluri noi la generator, deci piața demo rămâne aceeași. */
+function withInsiders(m: Token["metrics"]): Token["metrics"] {
+  const b = m.bundlePct ?? 0;
+  return { ...m, insiderPct: Math.round(b * 0.9 + (m.top10Pct ?? 0) * 0.2), devDead: b > 20 ? 4 : b > 10 ? 1 : 0 };
+}
+
 const WATCH: Token[] = [
   make("PUFF", "Puff the Dragon", 0.001284, 0.012, {
     change1hPct: 6.4, change5mPct: 0.8, volume1hUsd: 96_000, txns5m: { buys: 84, sells: 52 }, socials: { x: "https://x.com/demo" },
-    metrics: { liquidityUsd: 182_000, mcapUsd: 1_420_000, ageMin: 380, holders: 2840, top10Pct: 18, devHoldPct: 0, bundlePct: 3, buyRatioPct: 61 },
+    metrics: { liquidityUsd: 182_000, mcapUsd: 1_420_000, ageMin: 380, holders: 2840, top10Pct: 18, devHoldPct: 0, bundlePct: 3, insiderPct: 2, devDead: 0, buyRatioPct: 61 },
     flags: { mintRenounced: true, freezeRenounced: true, lpBurned: true },
   }),
   make("GRUB", "Grub", 0.000261, 0.02, {
     change1hPct: 38.2, change5mPct: 12, volume1hUsd: 41_000, txns5m: { buys: 61, sells: 47 }, socials: { telegram: "https://t.me/demo" },
-    metrics: { liquidityUsd: 64_000, mcapUsd: 260_000, ageMin: 22, holders: 610, top10Pct: 34, devHoldPct: 2.5, bundlePct: 9, buyRatioPct: 55 },
+    metrics: { liquidityUsd: 64_000, mcapUsd: 260_000, ageMin: 22, holders: 610, top10Pct: 34, devHoldPct: 2.5, bundlePct: 9, insiderPct: 8, devDead: 1, buyRatioPct: 55 },
     flags: { mintRenounced: true, freezeRenounced: true, lpBurned: false },
   }),
   make("ZAPZ", "Zapzeke", 0.0000418, 0.035, {
     change1hPct: 212, change5mPct: 240, volume1hUsd: 58_000, txns5m: { buys: 190, sells: 41 },
-    metrics: { liquidityUsd: 12_400, mcapUsd: 41_800, ageMin: 9, holders: 140, top10Pct: 58, devHoldPct: 11, bundlePct: 27, buyRatioPct: 72 },
+    metrics: { liquidityUsd: 12_400, mcapUsd: 41_800, ageMin: 9, holders: 140, top10Pct: 58, devHoldPct: 11, bundlePct: 27, insiderPct: 34, devDead: 6, buyRatioPct: 72 },
     flags: { mintRenounced: true, freezeRenounced: false, lpBurned: false },
   }),
   make("OTTO", "Otto the Otter", 0.00733, 0.015, {
@@ -61,11 +67,11 @@ export const mockSource = {
     return {
       id: clean, ca: clean, chain: "solana", symbol: sym, name: `Token ${sym}`,
       priceUsd: +(0.00001 + r() * 0.01).toPrecision(4), change1hPct: Math.round((r() * 160 - 40) * 10) / 10,
-      metrics: {
+      metrics: withInsiders({
         liquidityUsd: liq, mcapUsd: Math.round(liq * (3 + r() * 15)), ageMin: Math.round(3 + r() * 600),
         holders: Math.round(50 + r() * 3000), top10Pct: Math.round(10 + r() * 60), devHoldPct: Math.round(r() * 120) / 10,
         bundlePct: Math.round(r() * 35), buyRatioPct: Math.round(40 + r() * 35),
-      },
+      }),
       flags: { mintRenounced: r() > 0.15, freezeRenounced: r() > 0.2, lpBurned: r() > 0.5 },
       txns5m: { buys: Math.round(5 + r() * 120), sells: Math.round(5 + r() * 100) },
       source: "mock", updatedAt: now,

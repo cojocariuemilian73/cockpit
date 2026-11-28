@@ -16,6 +16,8 @@ export const METRICS: Record<Metric, { label: string; unit: string; scale: numbe
   top10Pct: { label: "Top 10 dețin", unit: "%", scale: 1 },
   devHoldPct: { label: "Dev-ul deține", unit: "%", scale: 1 },
   bundlePct: { label: "Bundle la lansare", unit: "%", scale: 1 },
+  insiderPct: { label: "Insiderii dețin", unit: "%", scale: 1 },
+  devDead: { label: "Monede moarte ale dev-ului", unit: "", scale: 1 },
   buyRatioPct: { label: "Cumpărări din volum", unit: "%", scale: 1 },
 };
 

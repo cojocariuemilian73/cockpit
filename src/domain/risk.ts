@@ -27,6 +27,10 @@ export function riskScore(t: Token, checks: Check[]): RiskView {
   if (age !== undefined && age < 15) add(1.5, "pool mai nou de 15 min");
   const top10 = t.metrics.top10Pct;
   if ((top10 !== undefined && top10 > 40) || t.rug?.top10High) add(1.5, "deținători concentrați");
+  const ins = t.metrics.insiderPct;
+  if (ins !== undefined && ins > 30) add(2, `insiderii dețin ${Math.round(ins)}%`);
+  const dead = t.metrics.devDead;
+  if (dead !== undefined && dead >= 3) add(1.5, `dev-ul are ${dead} monede moarte`);
   if (t.flags.mintRenounced === false) add(2, "mint activ");
   if (t.flags.freezeRenounced === false) add(1.5, "freeze activ");
   if (t.rug && t.rug.score >= 7) add(1.5, `RugCheck ${t.rug.score}/10`);

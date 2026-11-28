@@ -220,14 +220,50 @@ interface GtInfo {
 
 interface RcSummary { score_normalised?: number; lpLockedPct?: number; risks?: { name: string; level: string }[] }
 
-/** Holderi și distribuție (GeckoTerminal) + autorități și LP (RugCheck, doar Solana). */
+interface RcReport {
+  creator?: string | null;
+  creatorBalance?: number | null;
+  token?: { supply?: number } | null;
+  graphInsidersDetected?: number | null;
+  insiderNetworks?: { size?: number; type?: string; currentHolding?: number }[] | null;
+  creatorTokens?: { mint?: string; marketCap?: number; createdAt?: string }[] | null;
+}
+
+/** Sub atâta market cap, o monedă a dev-ului e socotită moartă. */
+export const DEAD_MCAP = 10_000;
+
+/** Raportul complet RugCheck → cât deține dev-ul, cât dețin rețelele de insideri, câte monede moarte are dev-ul.
+ *  O valoare pe care raportul nu o dă rămâne necunoscută (N/A), nu zero. */
+export function parseInsiders(r: RcReport): Pick<Token, "insiders"> & { metrics: Token["metrics"] } {
+  const supply = r.token?.supply;
+  const ok = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+  const metrics: Token["metrics"] = {};
+  if (!ok(supply) || supply <= 0) return { metrics };
+  const pct = (x: unknown) => (ok(x) ? Math.min(100, Math.max(0, (x / supply) * 100)) : undefined);
+  const round = (x: number) => Math.round(x * 10) / 10;
+  const networks = (r.insiderNetworks ?? []).map((n) => ({ size: ok(n.size) ? n.size : 0, type: n.type ?? "", pct: pct(n.currentHolding) ?? 0 }));
+  metrics.insiderPct = round(Math.min(100, networks.reduce((s, n) => s + n.pct, 0)));
+  if (r.creator) {
+    const dev = pct(r.creatorBalance ?? 0);
+    if (dev !== undefined) metrics.devHoldPct = round(dev);
+  }
+  const devTokens = Array.isArray(r.creatorTokens)
+    ? r.creatorTokens.filter((t) => t.mint).map((t) => ({ mint: t.mint as string, mcapUsd: ok(t.marketCap) ? t.marketCap : 0, createdAt: Date.parse(t.createdAt ?? "") || 0 }))
+    : undefined;
+  if (devTokens) metrics.devDead = devTokens.filter((t) => t.mcapUsd < DEAD_MCAP).length;
+  return { metrics, insiders: { creator: r.creator ?? undefined, wallets: ok(r.graphInsidersDetected) ? r.graphInsidersDetected : 0, networks, devTokens } };
+}
+
+/** Holderi și distribuție (GeckoTerminal) + autorități, LP și insideri (RugCheck, doar Solana). */
 export async function enrich(t: Token): Promise<Partial<Token>> {
   const metrics: Token["metrics"] = {};
   const flags: Token["flags"] = {};
   const out: Partial<Token> = {};
-  const [info, rug] = await Promise.allSettled([
+  const solana = t.chain === "solana";
+  const [info, rug, ins] = await Promise.allSettled([
     gt<GtInfo>(t.chain, `/tokens/${t.ca}/info`, 10 * 60_000),
-    t.chain === "solana" ? rugcheck(t.ca) : Promise.reject(new Error("doar Solana")),
+    solana ? rugcheck(t.ca) : Promise.reject(new Error("doar Solana")),
+    solana ? rcQ<RcReport>(`${RC}/tokens/${t.ca}/report`, 10 * 60_000).then(parseInsiders) : Promise.reject(new Error("doar Solana")),
   ]);
   if (info.status === "fulfilled") {
     const a = info.value.data.attributes;
@@ -243,7 +279,11 @@ export async function enrich(t: Token): Promise<Partial<Token>> {
     Object.assign(flags, rug.value.flags);
     out.rug = rug.value.rug;
   }
-  if (info.status === "rejected" && rug.status === "rejected") throw info.reason;
+  if (ins.status === "fulfilled") {
+    Object.assign(metrics, ins.value.metrics);
+    if (ins.value.insiders) out.insiders = ins.value.insiders;
+  }
+  if (info.status === "rejected" && rug.status === "rejected" && ins.status === "rejected") throw info.reason;
   return { ...out, metrics, flags };
 }
 

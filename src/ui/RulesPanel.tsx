@@ -83,7 +83,7 @@ function MetricRow({ r, onRule, onRemove }: { r: MetricRule; onRule: (r: Rule) =
 const NEW_METRIC: Record<Metric, Pick<MetricRule, "op" | "value">> = {
   liquidityUsd: { op: "min", value: 50_000 }, mcapUsd: { op: "max", value: 5_000_000 }, ageMin: { op: "min", value: 30 },
   holders: { op: "min", value: 300 }, top10Pct: { op: "max", value: 30 }, devHoldPct: { op: "max", value: 5 },
-  bundlePct: { op: "max", value: 15 }, buyRatioPct: { op: "min", value: 55 },
+  bundlePct: { op: "max", value: 15 }, insiderPct: { op: "max", value: 20 }, devDead: { op: "max", value: 2 }, buyRatioPct: { op: "min", value: 55 },
 };
 
 export function RulesPanel(p: Props) {

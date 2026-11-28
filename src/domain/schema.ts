@@ -46,7 +46,7 @@ const check = obj({ ruleId: str, label: str, status: oneOf("pass", "warn", "fail
 const rule: V = (v, p) => {
   const k = (v as { kind?: unknown } | null)?.kind;
   const base = { id: str, enabled: bool };
-  if (k === "metric") return obj({ ...base, kind: str, metric: oneOf("liquidityUsd", "mcapUsd", "ageMin", "holders", "top10Pct", "devHoldPct", "bundlePct", "buyRatioPct"), op: oneOf("min", "max"), value: num, severity: oneOf("block", "warn") })(v, p);
+  if (k === "metric") return obj({ ...base, kind: str, metric: oneOf("liquidityUsd", "mcapUsd", "ageMin", "holders", "top10Pct", "devHoldPct", "bundlePct", "insiderPct", "devDead", "buyRatioPct"), op: oneOf("min", "max"), value: num, severity: oneOf("block", "warn") })(v, p);
   if (k === "flag") return obj({ ...base, kind: str, flag: oneOf("mintRenounced", "freezeRenounced", "lpBurned"), severity: oneOf("block", "warn") })(v, p);
   if (k === "session") return obj({ ...base, kind: str, type: oneOf("maxTradesPerDay", "maxDailyRiskPct", "cooldownAfterLosses", "maxPositionPct", "noSizeUpAfterLoss", "minThesisWords"), value: num, minutes: opt(num) })(v, p);
   if (k === "exit") return obj({ ...base, kind: str, tpPct: num, slPct: num, partialPct: num, maxHoldMin: num, trailPct: num })(v, p);
@@ -65,7 +65,7 @@ const token = obj({
   id: str, ca: str, chain, symbol: str, name: str, priceUsd: num, change1hPct: num, metrics: record(opt(num)), flags: record(opt(bool)),
   source: oneOf("mock", "live"), updatedAt: num, pairAddress: opt(str), dex: opt(str), imageUrl: opt(str), volume1hUsd: opt(num),
   holdersDist: opt(obj({ top10: num, r11_20: num, r21_40: num, rest: num })), change5mPct: opt(num),
-  txns5m: opt(obj({ buys: num, sells: num })), socials: opt(record(opt(str))), rug: any,
+  txns5m: opt(obj({ buys: num, sells: num })), socials: opt(record(opt(str))), rug: any, insiders: any,
 });
 
 const settings = obj({

@@ -111,7 +111,17 @@ export const dayKey = (ts: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-export const STORAGE_KEY = "cockpit.v4";
+export const STORAGE_KEY = "cockpit.v5";
+/** Versiunea veche: la prima pornire primește regulile adăugate de atunci (insiderii), apoi se salvează ca v5. */
+const OLD_KEY = "cockpit.v4";
+const ADDED_IN_V5 = ["m-insider", "m-devdead"];
+
+/** Adaugă regulile noi care lipsesc dintr-o stare salvată cu versiunea veche. */
+export function migrateV4(s: State): State {
+  const have = new Set(s.rules.map((r) => r.id));
+  const add = DEFAULT_RULES.filter((r) => ADDED_IN_V5.includes(r.id) && !have.has(r.id));
+  return add.length ? { ...s, rules: [...s.rules, ...add] } : s;
+}
 export const NATIVE_PRESETS: Record<Chain, number[]> = { solana: [0.1, 0.5, 1, 5], base: [0.005, 0.01, 0.05, 0.1], bsc: [0.01, 0.05, 0.1, 0.5] };
 export const REASON: Record<string, string> = { tp: "take profit", sl: "stop loss", breakeven: "stop la intrare", trailing: "trailing stop", timp: "timp expirat", manual: "vândut", "2x": "2x: inițial recuperat" };
 
@@ -534,8 +544,13 @@ export function reducer(s: State, a: Action): State {
 export function useCockpit() {
   const [state, dispatch] = useReducer(reducer, undefined, () => {
     let raw: string | null = null;
-    try { raw = localStorage.getItem(STORAGE_KEY); } catch { /* stocare indisponibilă */ }
-    return hydrate(raw, Date.now());
+    let old = false;
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+      if (raw === null) { raw = localStorage.getItem(OLD_KEY); old = raw !== null; }
+    } catch { /* stocare indisponibilă */ }
+    const s = hydrate(raw, Date.now());
+    return old ? migrateV4(s) : s;
   });
   const ref = useRef(state);
   ref.current = state;
@@ -572,11 +587,11 @@ export function useCockpit() {
     return () => { stop = true; window.clearInterval(id); };
   }, []);
 
-  // holderi, autorități și RugCheck pentru tokenul selectat
+  // holderi, autorități, RugCheck și insideri pentru tokenul selectat
   const sel = selected(state);
   useEffect(() => {
     const t = ref.current.tokens.find((x) => x.id === ref.current.selectedId);
-    if (!t || t.source !== "live" || (t.holdersDist && (t.rug || t.chain !== "solana"))) return;
+    if (!t || t.source !== "live" || (t.holdersDist && (t.chain !== "solana" || (t.rug && t.insiders)))) return;
     let stop = false;
     security.enrich(t).then((patch) => !stop && dispatch({ type: "enrich", id: t.id, patch })).catch(() => undefined);
     return () => { stop = true; };

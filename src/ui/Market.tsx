@@ -1,9 +1,46 @@
 import { useState } from "react";
 import { Bell, Trash2 } from "lucide-react";
 import type { PriceAlert, Token } from "../domain/types";
+import { DEMO, NA } from "../domain/labels";
+
+const pctTxt = (v?: number) => (v === undefined ? NA : `${v.toLocaleString("ro-RO", { maximumFractionDigits: 1 })}%`);
+
+/** Insiderii: cât deține dev-ul, cât dețin portofelele legate între ele, ce a mai lansat dev-ul. */
+function Insiders({ token }: { token: Token }) {
+  const m = token.metrics;
+  const i = token.insiders;
+  const dev = i?.devTokens;
+  const rows: { k: string; v: string; bad?: boolean; title?: string }[] = [
+    { k: "Dev-ul deține", v: pctTxt(m.devHoldPct), bad: (m.devHoldPct ?? 0) > 5, title: i?.creator ? `Creator: ${i.creator}` : undefined },
+    {
+      k: "Insiderii dețin", v: pctTxt(m.insiderPct), bad: (m.insiderPct ?? 0) > 20,
+      title: i ? `${i.wallets} portofele legate prin transferuri, în ${i.networks.length} ${i.networks.length === 1 ? "rețea" : "rețele"}` : undefined,
+    },
+    {
+      k: "Dev-ul a mai lansat", bad: (m.devDead ?? 0) > 2,
+      v: m.devDead === undefined ? NA : dev ? `${dev.length} · ${m.devDead} moarte` : `${m.devDead} moarte`,
+      title: "Moartă = market cap sub 10k$",
+    },
+    { k: "Bundle la lansare", v: pctTxt(m.bundlePct), bad: (m.bundlePct ?? 0) > 15, title: m.bundlePct === undefined ? "Fără sursă gratuită pentru cumpărările din primul bloc" : undefined },
+  ];
+  return (
+    <div className="insiders">
+      <span className="holders-title">Insideri <span className="dim">· {token.source === "mock" ? DEMO : "RugCheck"}</span></span>
+      <dl>
+        {rows.map((r) => (
+          <div key={r.k} title={r.title}><dt>{r.k}</dt><dd className={`num ${r.v === NA ? "dim" : r.bad ? "fail-t" : ""}`}>{r.v}</dd></div>
+        ))}
+      </dl>
+    </div>
+  );
+}
 
 /** Distribuția deținătorilor: o singură bară, o singură nuanță, mai închis = mai concentrat. */
 export function Holders({ token }: { token: Token }) {
+  return <div className="holders-wrap"><Distribution token={token} /><Insiders token={token} /></div>;
+}
+
+function Distribution({ token }: { token: Token }) {
   const d = token.holdersDist;
   if (!d) {
     return (
