@@ -2,6 +2,7 @@ import { ShieldCheck, ShieldAlert, ShieldX, Activity, MessageCircle } from "luci
 import type { Check, Token, Tweet } from "../domain/types";
 import type { RiskView } from "../domain/risk";
 import { contractVerdict, traction, xSignal } from "../domain/signals";
+import { DEMO, NA } from "../domain/labels";
 
 /** Trei răspunsuri care se citesc în sub 2 secunde: e sigur contractul, cine apasă acum, vorbește cineva despre el. */
 export function Answers({ token, checks, risk, tweets, now }: { token: Token; checks: Check[]; risk: RiskView | null; tweets: Tweet[] | null; now: number }) {
@@ -17,7 +18,7 @@ export function Answers({ token, checks, risk, tweets, now }: { token: Token; ch
         <ShieldIcon size={15} strokeWidth={2} aria-hidden />
         <div className="ans-txt">
           <span className="ans-q">Contract</span>
-          <b>{v?.label ?? "—"}</b>
+          <b>{v?.label ?? NA}</b>
           <span className="ans-why ell" title={v?.reason}>{v?.reason ?? "se evaluează"}</span>
         </div>
       </div>
@@ -28,7 +29,7 @@ export function Answers({ token, checks, risk, tweets, now }: { token: Token; ch
           <span className="ans-q">Tracțiune 5m</span>
           <b>{tr.label}</b>
           <span className="ans-why num">
-            {tr.buyShare === null && !tr.buys ? "fără tranzacții raportate" : <><span className="pos">{tr.buys} C</span> · <span className="neg">{tr.sells} V</span></>}
+            {tr.buyShare === null && !tr.buys ? NA : <><span className="pos">{tr.buys} C</span> · <span className="neg">{tr.sells} V</span></>}
           </span>
         </div>
         {share !== null && (
@@ -39,7 +40,7 @@ export function Answers({ token, checks, risk, tweets, now }: { token: Token; ch
       <div className={`ans ans-x-${x?.label ?? "Liniște"}`}>
         <MessageCircle size={15} strokeWidth={2} aria-hidden />
         <div className="ans-txt">
-          <span className="ans-q">Semnal X{x?.demo ? " · demo" : ""}</span>
+          <span className="ans-q">Semnal X{x?.demo ? ` · ${DEMO}` : ""}</span>
           <b>{x?.label ?? "…"}</b>
           <span className="ans-why num">{x ? `${x.mentions} mențiuni / 60 min · ${x.kols} KOL` : "se încarcă"}</span>
         </div>

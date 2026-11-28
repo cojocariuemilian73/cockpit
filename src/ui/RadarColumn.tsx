@@ -6,20 +6,21 @@ import { riskScore } from "../domain/risk";
 import { filterTokens, type RadarFilter } from "../domain/signals";
 import { marketData, security, type RadarKind } from "../data/market";
 import { socialFeed } from "../data/x";
+import { DEMO, NA, UNAVAILABLE } from "../domain/labels";
 import { TokenLogo } from "./TokenStrip";
 
 type Tab = "noi" | "trend" | "watch" | "wallets";
-const TABS: [Tab, string][] = [["noi", "New Pairs"], ["trend", "Trending"], ["watch", "Watchlist"], ["wallets", "Wallet Tracker"]];
+const TABS: [Tab, string][] = [["noi", "New Pairs"], ["trend", "Trending"], ["watch", "Watchlist"], ["wallets", "Wallets"]];
 const FILTERS: [RadarFilter, string][] = [["noMint", "No Mint"], ["lpBurned", "LP Burned"], ["top10", "Top10 < 20%"], ["hasX", "Has X"]];
 
 export function age(min?: number) {
-  if (min === undefined || !Number.isFinite(min)) return "—";
+  if (min === undefined || !Number.isFinite(min)) return NA;
   if (min < 60) return `${Math.max(1, Math.round(min))}m`;
   if (min < 2880) return `${Math.round(min / 60)}h`;
   return `${Math.round(min / 1440)}z`;
 }
 
-const money = (v?: number) => (v === undefined ? "—" : fmtMetric("liquidityUsd", v).replace(" ", ""));
+const money = (v?: number) => (v === undefined ? NA : fmtMetric("liquidityUsd", v).replace(" ", ""));
 
 function RiskBadge({ score }: { score: number }) {
   const lvl = score >= 7 ? "hi" : score >= 4 ? "mid" : "lo";
@@ -82,7 +83,6 @@ function Wallets({ tracked, tokens, onTrack, onUntrack, onPick }: {
                 <button className="ibtn sm" onClick={() => onUntrack(w.address)} aria-label={`Nu mai urmări ${w.label}`}><Trash2 size={12} strokeWidth={1.75} /></button></li>
             ))}
           </ul>
-          {socialFeed.walletsDemo && <p className="demo-note">Activitate DEMO: urmărirea reală cere un indexer (Helius/Birdeye) pe server.</p>}
           <ul className="wt-acts">
             {rows.map((a) => (
               <li key={a.id}>
@@ -148,11 +148,12 @@ export function RadarColumn(p: Props) {
       <div className="col-head">
         <div className="tabs" role="tablist">
           {TABS.map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} title={k === "wallets" ? "Wallet Tracker" : undefined}>
               {l}{k === "watch" && watch.length > 0 && <span className="count num">{watch.length}</span>}
             </button>
           ))}
         </div>
+        {tab === "wallets" && socialFeed.walletsDemo && <span className="tag-demo" title="Activitate simulată. Urmărirea reală cere un indexer (Helius/Birdeye) pe server.">{DEMO}</span>}
         {remote && <button className="ibtn sm" onClick={() => setTick((x) => x + 1)} aria-label="Reîmprospătează"><RefreshCw size={12} strokeWidth={2} /></button>}
       </div>
 
@@ -168,7 +169,7 @@ export function RadarColumn(p: Props) {
             {p.filters.length > 0 && <button className="link-btn" onClick={() => p.onFilter(null)}><XIcon size={11} strokeWidth={2.25} aria-hidden /> Reset filtre</button>}
           </div>
           <div className="tlist">
-            {err && <p className="empty">Sursa nu răspunde acum (limită de cereri). Reîncerc automat; Watchlist merge în continuare.</p>}
+            {err && <p className="empty">{UNAVAILABLE} (limită de cereri). Reîncerc automat; Watchlist merge.</p>}
             {loading && <div className="skel" aria-hidden>{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</div>}
             {!loading && !err && view.shown.length === 0 && (
               <p className="empty">
@@ -183,7 +184,7 @@ export function RadarColumn(p: Props) {
           </div>
           {tab !== "watch" && view.hiddenByRules > 0 && (
             <button className="tlist-foot" onClick={() => setHideBlocked((v) => !v)} aria-pressed={!hideBlocked}>
-              {hideBlocked ? `${view.hiddenByRules} ascunse de regulile tale · arată` : `ascunde cele ${view.hiddenByRules} care încalcă reguli`}
+              {hideBlocked ? `${view.hiddenByRules} ascunse de reguli · arată` : `ascunde ${view.hiddenByRules} care încalcă reguli`}
             </button>
           )}
         </>

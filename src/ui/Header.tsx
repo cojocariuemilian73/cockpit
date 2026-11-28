@@ -4,6 +4,7 @@ import type { Chain, Mode, SessionView, Token } from "../domain/types";
 import { fmtDuration, fmtMetric, fmtUsd } from "../domain/rules";
 import { NATIVE, chainOfCa, marketData } from "../data/market";
 import type { DataStatus } from "../store/cockpit";
+import { NA } from "../domain/labels";
 
 export type DrawerTab = "reguli" | "portofel" | "setari";
 
@@ -40,7 +41,7 @@ const STATUS: Record<DataStatus, [string, string]> = {
 };
 
 function age(min?: number) {
-  if (min === undefined) return "—";
+  if (min === undefined) return NA;
   if (min < 60) return `${Math.round(min)}m`;
   if (min < 2880) return `${Math.round(min / 60)}h`;
   return `${Math.round(min / 1440)}z`;
@@ -112,7 +113,7 @@ function TokenSearch({ chain, inputRef, onPick, onChain }: { chain: Chain; input
             <button key={t.id} className="search-row" role="option" aria-selected={false} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(t)}>
               <b>{t.symbol}</b>
               <span className="dim ell">{t.name}</span>
-              <span className="num">{t.metrics.liquidityUsd !== undefined ? fmtMetric("liquidityUsd", t.metrics.liquidityUsd) : "—"}</span>
+              <span className="num">{t.metrics.liquidityUsd !== undefined ? fmtMetric("liquidityUsd", t.metrics.liquidityUsd) : NA}</span>
               <span className="num dim">{age(t.metrics.ageMin)}</span>
               <span className="num dim">{t.ca.slice(0, 4)}…{t.ca.slice(-4)}</span>
             </button>

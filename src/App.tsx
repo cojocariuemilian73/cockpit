@@ -38,6 +38,7 @@ export default function App() {
   const [walletOpen, setWalletOpen] = useState(false);
   const [view, setView] = useState<MobileView>("chart");
   const [focus, setFocus] = useState(false);
+  const [details, setDetails] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const thesisRef = useRef<HTMLTextAreaElement>(null);
   const day = dayKey(s.now);
@@ -68,6 +69,7 @@ export default function App() {
       dispatch({ type: "addToken", token: t, amount });
     }
     setView("trade");
+    setDetails(true);
     window.setTimeout(() => thesisRef.current?.focus(), 60);
   }
 
@@ -158,7 +160,8 @@ export default function App() {
                 onBuy={(nonce, snapshotPrice) => dispatch({ type: "buy", nonce, tokenId: token.id, snapshotPrice })}
                 onConfirm={(id) => dispatch({ type: "confirmBuy", id })} onCancel={() => dispatch({ type: "cancelBuy" })}
                 onSell={(pct, confirmed) => dispatch({ type: "sellToken", tokenId: token.id, pct, confirmed })}
-                onCancelSell={() => dispatch({ type: "cancelSell" })} onRules={() => setDrawer("reguli")} />
+                onCancelSell={() => dispatch({ type: "cancelSell" })} onRules={() => setDrawer("reguli")}
+                onMode={(mode) => dispatch({ type: "mode", mode })} detailsOpen={details} onDetails={setDetails} />
             </Boundary>
             {!focus && (
               <Boundary name="Feed-ul X" className="xfeed">

@@ -93,3 +93,36 @@ describe("Anti-Tilt", () => {
     expect(antiTilt(entries, NOW, DEFAULT_SETTINGS, null, DAY).reasons[0]).toMatch(/intrări/);
   });
 });
+
+describe("red-team: fapte cheie și linia de rezolvare", () => {
+  it("panoul primește cel mult 3 fapte, chiar când totul e rău; restul rămâne în detalii", () => {
+    const bad = { ...goodToken, change5mPct: 400, updatedAt: NOW - 120_000, metrics: { ...goodToken.metrics, liquidityUsd: 9000, holders: undefined }, flags: { mintRenounced: false } };
+    const d = assessBuy(input({ token: bad, sizeUsd: 5000, cashUsd: 100, thesisText: "", consecutiveLosses: 5, entriesInWindow: 6, mode: "live" })).decision;
+    expect(d.reasons.length).toBeGreaterThan(5);
+    expect(d.facts.length).toBe(3);
+    for (const f of d.facts) expect(f.length).toBeLessThanOrEqual(40);
+    expect(d.fix).not.toBeNull();
+  });
+
+  it("o singură linie de rezolvare, coerentă cu cauza", () => {
+    expect(assessBuy(input({ mode: "live" })).decision.fix).toMatchObject({ kind: "demo", text: expect.stringMatching(/DEMO/) });
+    expect(assessBuy(input({ cashUsd: 10 })).decision.fix?.kind).toBe("reduce");
+    expect(assessBuy(input({ thesisText: "pump" })).decision.fix?.kind).toBe("thesis");
+    expect(assessBuy(input({ token: { ...goodToken, change5mPct: 90 } })).decision.fix?.text).toMatch(/confirmă riscul/);
+    expect(assessBuy(input({ token: { ...goodToken, updatedAt: NOW - 60_000 } })).decision.fix).toMatchObject({ kind: "confirm", text: expect.stringMatching(/^Confirmă riscul/) });
+    expect(assessBuy(input()).decision.fix).toBeNull();
+  });
+
+  it("N/A e separat: nu trece regula și nici nu devine atenționare de regulă", () => {
+    const t = { ...goodToken, metrics: { ...goodToken.metrics, holders: undefined, bundlePct: undefined } };
+    const v = assessBuy(input({ token: t }));
+    const na = v.checks.filter((c) => c.status === "unknown");
+    expect(na.map((c) => c.actual)).toEqual(["N/A", "N/A"]);
+    expect(v.checks.some((c) => c.status === "pass" && c.actual === "N/A")).toBe(false);
+    const d = v.decision;
+    expect(d.requiresConfirmation).toBe(true); // o valoare lipsă nu trece niciodată fără confirmare
+    expect(d.reasons.filter((r) => r.startsWith("Date indisponibile"))).toHaveLength(1);
+    expect(d.reasons.some((r) => /Holderi ≥/.test(r))).toBe(false);
+    expect(d.facts).toContain("N/A: 2 date");
+  });
+});

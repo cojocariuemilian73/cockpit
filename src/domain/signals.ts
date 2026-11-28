@@ -3,22 +3,26 @@
 import type { Check, Rule, Token, Trade, Tweet } from "./types";
 import type { RiskView } from "./risk";
 import { evaluateToken, fmtUsd } from "./rules";
+import { NA, UNAVAILABLE } from "./labels";
 import { markToMarket } from "../execution/executor";
 
 // ---------- siguranța contractului ----------
 
-export interface Verdict { level: "curat" | "atentie" | "pericol"; label: string; reason: string }
+export interface Verdict { level: "curat" | "atentie" | "pericol" | "na"; label: string; reason: string }
 
+/** Verdictul vine doar din ce s-a putut evalua. Datele lipsă se spun separat (N/A), nu ca „atenție”. */
 export function contractVerdict(t: Token, checks: Check[], risk: RiskView): Verdict {
   const fail = checks.find((c) => c.status === "fail");
   if (t.flags.mintRenounced === false) return { level: "pericol", label: "Pericol", reason: "mint activ: se pot tipări tokenuri noi" };
   if (t.flags.freezeRenounced === false) return { level: "pericol", label: "Pericol", reason: "freeze activ: soldul poate fi înghețat" };
   if (fail) return { level: "pericol", label: "Pericol", reason: `${fail.label.toLowerCase()} (${fail.actual})` };
   if (risk.score >= 7) return { level: "pericol", label: "Pericol", reason: risk.reasons[0] ?? `risc ${risk.score}/10` };
-  const doubt = checks.find((c) => c.status === "unknown" || c.status === "warn");
-  if (doubt) return { level: "atentie", label: "Atenție", reason: `${doubt.label.toLowerCase()}: ${doubt.actual}` };
+  const warn = checks.find((c) => c.status === "warn");
+  if (warn) return { level: "atentie", label: "Atenție", reason: `${warn.label.toLowerCase()}: ${warn.actual}` };
+  if (t.flags.mintRenounced === undefined || t.flags.freezeRenounced === undefined) return { level: "na", label: UNAVAILABLE, reason: `mint / freeze: ${NA}` };
   if (risk.score >= 4) return { level: "atentie", label: "Atenție", reason: risk.reasons[0] ?? `risc ${risk.score}/10` };
-  return { level: "curat", label: "Curat", reason: "mint și freeze renunțate, reguli trecute" };
+  const na = checks.filter((c) => c.status === "unknown").length;
+  return { level: "curat", label: "Curat", reason: na ? `reguli evaluate trecute · ${NA}: ${na}` : "mint și freeze renunțate, reguli trecute" };
 }
 
 // ---------- tracțiunea (5 minute) ----------
@@ -27,7 +31,7 @@ export interface Traction { buys: number; sells: number; buyShare: number | null
 
 export function traction(t: Token): Traction {
   const x = t.txns5m;
-  if (!x) return { buys: 0, sells: 0, buyShare: null, label: "Date lipsă", tone: "neutral" };
+  if (!x) return { buys: 0, sells: 0, buyShare: null, label: UNAVAILABLE, tone: "neutral" };
   const n = x.buys + x.sells;
   if (n < 10) return { buys: x.buys, sells: x.sells, buyShare: n ? x.buys / n : null, label: "Activitate slabă", tone: "neutral" };
   const share = x.buys / n;

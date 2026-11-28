@@ -146,6 +146,48 @@ describe("stres: curse și dublu click", () => {
   });
 });
 
+describe("red-team: asimetria BUY / SELL / 2x", () => {
+  it("SELL 50/100% merge în cooldown, în LIVE și cu Anti-Tilt activ; BUY e blocat în aceleași condiții", () => {
+    let s = start();
+    s = { ...s, rules: s.rules.map((r) => (r.kind === "session" && r.type === "cooldownAfterLosses" ? { ...r, enabled: true } : r)) };
+    for (let i = 0; i < 3; i++) { s = buy(s); s = price(s, "PUFF", 0.5, 60_000); s = price(s, "PUFF", 2, 1000); }
+    s = { ...s, rules: s.rules.map((r) => (r.kind === "session" ? { ...r, enabled: false } : r)) };
+    s = buy(s);
+    if (s.eph.confirm) s = run(s, { type: "confirmBuy", id: s.eph.confirm.id });
+    const id = open(s)[0].id;
+    s = { ...s, rules: s.rules.map((r) => (r.kind === "session" && r.type === "cooldownAfterLosses" ? { ...r, enabled: true, value: 1 } : r)) };
+    s = run(s, { type: "mode", mode: "live" });
+    const gate = selectBuy(s).decision;
+    expect(gate.severity).toBe("block");
+    expect(gate.reasons.join(" ")).toMatch(/LIVE/);
+    s = run(s, { type: "sell", tradeId: id, pct: 50 });
+    expect(open(s)[0].remainingQty).toBeLessThan(open(s)[0].qty);
+    s = run(s, { type: "sell", tradeId: id, pct: 100 });
+    expect(open(s)).toHaveLength(0);
+    ok(s);
+  });
+
+  it("2x Auto-Breakeven se execută și în LIVE / cooldown: e o ieșire, nu o intrare", () => {
+    let s = run(start(), { type: "draft", patch: { autoTp: false } });
+    s = buy(s);
+    s = run(s, { type: "mode", mode: "live" });
+    s = { ...s, rules: s.rules.map((r) => (r.kind === "session" && r.type === "maxTradesPerDay" ? { ...r, enabled: true, value: 1 } : r)) };
+    s = price(s, "PUFF", 2.3);
+    expect(s.trades[0].recovered).toBeDefined();
+    ok(s);
+  });
+
+  it("singura protecție la vânzare e confirmarea Sell 100% pe o poziție mare (click accidental)", () => {
+    let s = buy(start({ bigPositionPct: 1 }));
+    s = run(s, { type: "mode", mode: "live" });
+    const t = open(s)[0];
+    s = run(s, { type: "sellToken", tokenId: t.tokenId, pct: 100 });
+    expect(s.eph.sellConfirm).toBe(t.tokenId);
+    s = run(s, { type: "sellToken", tokenId: t.tokenId, pct: 100, confirmed: true });
+    expect(open(s)).toHaveLength(0);
+  });
+});
+
 describe("stres: 2x, Anti-Tilt, Sell 100%", () => {
   it("2x Auto-Breakeven vinde 50%, marchează moonbag-ul, mută stopul la intrare", () => {
     let s = run(start(), { type: "draft", patch: { autoTp: false } });

@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Lock, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { Chain, Check, Mode, Preset, Settings, SessionView, ThesisTag, Token, Trade } from "../domain/types";
 import { countWords, fmtPct, fmtUsd } from "../domain/rules";
-import type { BrakeAction, BuyView } from "../domain/brake";
+import type { BrakeAction, BrakeFix, BuyView } from "../domain/brake";
 import type { RiskView } from "../domain/risk";
 import { PRESETS } from "../domain/defaults";
 import { markToMarket, positionValue } from "../execution/executor";
 import { NATIVE } from "../data/market";
+import { NA, DEMO } from "../domain/labels";
 import { NATIVE_PRESETS, type Draft, type PendingBuy } from "../store/cockpit";
 import { fmtPrice } from "./TokenStrip";
 
@@ -80,6 +81,9 @@ interface Props {
   onSell: (pct: number, confirmed?: boolean) => void;
   onCancelSell: () => void;
   onRules: () => void;
+  onMode: (m: Mode) => void;
+  detailsOpen: boolean;
+  onDetails: (open: boolean) => void;
 }
 
 function Advanced({ settings, sym, onSettings }: { settings: Settings; sym: string; onSettings: (p: Partial<Settings>) => void }) {
@@ -93,9 +97,35 @@ function Advanced({ settings, sym, onSettings }: { settings: Settings; sym: stri
   );
 }
 
+/** Regulile evaluate separat de cele fără date: o valoare lipsă nu e nici „respectată”, nici „în atenție”. */
 function Checks({ checks, onRules }: { checks: Check[]; onRules: () => void }) {
-  const pass = checks.filter((c) => c.status === "pass").length;
-  return <button className="chk-more" onClick={onRules}>{pass}/{checks.length} reguli respectate · editează regulile</button>;
+  const evaluated = checks.filter((c) => c.status !== "unknown");
+  const na = checks.filter((c) => c.status === "unknown");
+  const pass = evaluated.filter((c) => c.status === "pass").length;
+  return (
+    <div className="checks">
+      <ul>
+        {evaluated.filter((c) => c.status !== "pass").map((c) => (
+          <li key={c.ruleId} className={`chk chk-${c.status}`}><span className="ell">{c.label}</span><span className="num">{c.actual}</span></li>
+        ))}
+      </ul>
+      {na.length > 0 && <p className="chk-na"><b>{NA}</b> {na.map((c) => c.label.split(/ [≥≤]/)[0]).join(", ")}</p>}
+      <button className="chk-more" onClick={onRules}>{pass} din {evaluated.length} evaluate respectate{na.length ? ` · ${na.length} ${NA}` : ""} · editează regulile</button>
+    </div>
+  );
+}
+
+const FIX_BUTTON: Partial<Record<BrakeFix["kind"], string>> = { demo: "Treci în DEMO", reduce: "Redu mărimea", thesis: "Scrie teza", amount: "Alege suma" };
+
+/** O singură linie de rezolvare: textul + butonul care face pasul, când există unul. */
+function Fix({ fix, onAct }: { fix: BrakeFix; onAct: (k: BrakeFix["kind"]) => void }) {
+  const label = FIX_BUTTON[fix.kind];
+  return (
+    <p className={`fix fix-${fix.kind}`}>
+      <span>{fix.text}</span>
+      {label && <button className="fix-btn" onClick={() => onAct(fix.kind)}>{label}</button>}
+    </p>
+  );
 }
 
 export function SwapPanel(p: Props) {
@@ -107,6 +137,18 @@ export function SwapPanel(p: Props) {
   const closed = session.state !== "active";
   const q = buy.quote;
   const blocked = dec.severity === "block";
+
+  function fixAction(k: BrakeFix["kind"]) {
+    if (k === "demo") p.onMode("demo");
+    else if (k === "amount") p.onDraft({ amount: String(NATIVE_PRESETS[p.chain][0]) });
+    else if (k === "reduce") {
+      const max = Math.floor((buy.capUsd / p.nativeUsd) * 1000) / 1000;
+      p.onDraft({ amount: String(Math.min(NATIVE_PRESETS[p.chain][0], max) || max) });
+    } else if (k === "thesis") {
+      p.onDetails(true);
+      window.setTimeout(() => p.thesisRef.current?.focus(), 30);
+    }
+  }
   const c = p.confirm && p.confirm.tokenId === token.id ? p.confirm : null;
 
   const position = p.openTrades.reduce((acc, t) => ({ size: acc.size + t.sizeUsd, pnl: acc.pnl + markToMarket(t, token.priceUsd), value: acc.value + positionValue(t, token.priceUsd) }), { size: 0, pnl: 0, value: 0 });
@@ -188,12 +230,11 @@ export function SwapPanel(p: Props) {
             <span className="num dim cap">max {fmtUsd(buy.capUsd)}</span>
           </label>
 
-          <p className="preview num" aria-live="polite" title={`Preț de umplere ≈ ${fmtPrice(q.fillPrice)} (cu alunecarea maximă)`}>
-            <span>≈ {q.qty > 0 ? q.qty.toLocaleString("ro-RO", { maximumFractionDigits: q.qty >= 100 ? 0 : 4 }) : "0"} {token.symbol}</span>
+          <p className="preview num" aria-live="polite" title={`Primești ≈ ${q.qty > 0 ? q.qty.toLocaleString("ro-RO", { maximumFractionDigits: q.qty >= 100 ? 0 : 4 }) : "0"} ${token.symbol} · preț de umplere ≈ ${fmtPrice(q.fillPrice)} (cu alunecarea maximă)`}>
+            <span className={q.impactPct !== null && q.impactPct >= 1 ? "warn-t" : ""}>impact {q.impactPct === null ? NA : `${q.impactPct.toLocaleString("ro-RO", { maximumFractionDigits: 2 })}%`}</span>
             <span>net {fmtUsd(q.netUsd)}</span>
             <span>taxă {fmtUsd(q.feeUsd)}</span>
             <span>comision {fmtUsd(q.commissionUsd)}</span>
-            <span className={q.impactPct !== null && q.impactPct >= 1 ? "warn-t" : ""}>impact {q.impactPct === null ? "?" : `${q.impactPct.toLocaleString("ro-RO", { maximumFractionDigits: 2 })}%`}</span>
           </p>
 
           <div className={`brake brake-${dec.severity}`}>
@@ -203,21 +244,29 @@ export function SwapPanel(p: Props) {
               <span className={`brake-act act-${dec.recommendedAction}`}>{blocked ? "Blocat" : ACTION[dec.recommendedAction]}</span>
               {buy.risk && <RiskMeter risk={buy.risk} />}
             </div>
-            {dec.reasons.length > 0 && (
-              <ul className={`reasons ${blocked ? "blocked" : ""}`} aria-live="polite">
-                {dec.reasons.slice(0, 5).map((r) => <li key={r}>{r}</li>)}
-                {dec.reasons.length > 5 && <li className="dim">încă {dec.reasons.length - 5}</li>}
+            {dec.facts.length > 0 && (
+              <ul className={`facts ${blocked ? "blocked" : ""}`} aria-live="polite">
+                {dec.facts.map((f) => <li key={f} className="num">{f}</li>)}
               </ul>
             )}
-            <Checks checks={buy.checks} onRules={p.onRules} />
-            <label className="thesis">
-              <span className="thesis-q">De ce intru aici? {session.minThesisWords > 0 && <span className={`num count ${words >= session.minThesisWords ? "ok" : ""}`}>{Math.min(words, session.minThesisWords)}/{session.minThesisWords}</span>}</span>
-              <textarea ref={p.thesisRef} rows={2} value={d.thesis} disabled={closed} onChange={(e) => p.onDraft({ thesis: e.target.value })}
-                placeholder="ex.: a trecut de 30 min după migrare, lichiditatea crește" />
-            </label>
-            <div className="tags" role="radiogroup" aria-label="Tipul tezei">
-              {TAGS.map((t) => <button key={t} role="radio" aria-checked={d.tag === t} className="tag" disabled={closed} onClick={() => p.onDraft({ tag: t })}>{t}</button>)}
-            </div>
+            {dec.fix && <Fix fix={dec.fix} onAct={fixAction} />}
+            <details className="brake-more" open={p.detailsOpen} onToggle={(e) => p.onDetails((e.target as HTMLDetailsElement).open)}>
+              <summary>
+                Teză și detalii
+                {session.minThesisWords > 0 && <span className={`num count ${words >= session.minThesisWords ? "ok" : ""}`}>{Math.min(words, session.minThesisWords)}/{session.minThesisWords}</span>}
+                {dec.reasons.length > dec.facts.length && <span className="dim">încă {dec.reasons.length - dec.facts.length}</span>}
+              </summary>
+              <label className="thesis">
+                <span className="thesis-q">De ce intru aici?</span>
+                <textarea ref={p.thesisRef} rows={2} value={d.thesis} disabled={closed} onChange={(e) => p.onDraft({ thesis: e.target.value })}
+                  placeholder="ex.: a trecut de 30 min după migrare, lichiditatea crește" />
+              </label>
+              <div className="tags" role="radiogroup" aria-label="Tipul tezei">
+                {TAGS.map((t) => <button key={t} role="radio" aria-checked={d.tag === t} className="tag" disabled={closed} onClick={() => p.onDraft({ tag: t })}>{t}</button>)}
+              </div>
+              {dec.reasons.length > dec.facts.length && <ul className="reasons">{dec.reasons.slice(dec.facts.length).map((r) => <li key={r}>{r}</li>)}</ul>}
+              <Checks checks={buy.checks} onRules={p.onRules} />
+            </details>
           </div>
 
           {c ? (
@@ -237,7 +286,7 @@ export function SwapPanel(p: Props) {
                 : <>Ține apăsat: {limit ? "ordin limită" : "BUY"} <span className="num">{d.amount} {sym}</span>{dec.requiresConfirmation && " · cere confirmare"}</>}
             </HoldButton>
           )}
-          <p className="paper">{p.mode === "demo" ? "DEMO: bani simulați, nicio tranzacție reală." : "LIVE pregătit: fără portofel conectat, nu se execută nimic."}</p>
+          <p className="paper">{p.mode === "demo" ? `${DEMO}: bani simulați, nicio tranzacție reală.` : "LIVE pregătit: fără wallet/RPC, nu se execută nimic."}</p>
         </>
       )}
     </section>

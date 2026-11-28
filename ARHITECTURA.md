@@ -11,6 +11,7 @@ src/
     risk.ts          scor de risc 1–10
     brake.ts         assessBuy → BrakeDecision (frâna asimetrică) · needsSellConfirm
     tilt.ts          consecutiveLosses · entriesInWindow (Burst Cadence) · antiTilt
+    labels.ts        etichetele unice: N/A · Date indisponibile · Demo · Fallback local
     signals.ts       contractVerdict · traction (5m) · xSignal · filterTokens · filterTweets · lessons
     invariants.ts    badValues (NaN / Infinity / null) · checkInvariants (balanță ≥ 0, cantități, registrul numerarului)
     schema.ts        exportDurable · parseImport (validare strictă, apoi invariante)
@@ -31,7 +32,8 @@ src/
     Header           DEMO / LIVE, rețea, căutare (/ și Esc), starea datelor, Live Tick, Focus, Reset (Undo), Export / Import
     RadarColumn      New Pairs · Trending · Watchlist (stea) · Wallet Tracker; filtre, contor, Reset filtre, % pe 1h
     TokenStrip + Answers   contract Curat/Atenție/Pericol · tracțiune 5m · semnal X
-    Chart            lumânări (încărcare dinamică) + fallback SVG; Avg Entry, TP, 2x, stop, limită; markere C / V / 2x
+    Chart            lumânări (încărcare dinamică); Avg Entry, TP, 2x, stop, limită; markere C / V / 2x
+    chartModel.ts    chartView (grafic / Fallback local / mesaj) · geometry pentru fallback-ul SVG
     BottomPanel      Poziții Active (toggle 2x, Sell 100% confirmat) · Istoric & Lecții · Alerte & Auto-2x · Tranzacții · Holderi
     SwapPanel        presetări + Advanced, sume 1–4, linia de previzualizare, BrakeDecision, confirmarea frânei
     XFeed            filtru text, etichetă de semnal, Quick Buy doar pe mențiunile de CA (trece prin frână)
@@ -40,10 +42,12 @@ src/
 
 ## Contractul BrakeDecision
 
-`assessBuy(input)` întoarce `{ triggered, severity: none|caution|high|block, reasons[], recommendedAction: proceed|confirm|reduce|wait, requiresConfirmation, snapshotPrice, requote, move }`, plus verificările, scorul de risc, cotația și plafonul. UI-ul îl afișează; reducerul îl recalculează la execuție. Motive:
+`assessBuy(input)` întoarce `{ triggered, severity: none|caution|high|block, reasons[], facts[] (≤ 3, scurte), fix: { kind: demo|reduce|thesis|amount|token|wait|confirm, text } | null, recommendedAction: proceed|confirm|reduce|wait, requiresConfirmation, snapshotPrice, requote, move }`, plus verificările, scorul de risc, cotația și plafonul. UI-ul îl afișează; reducerul îl recalculează la execuție. Motive:
 
 - **blochează:** fără token / preț, mod LIVE, sumă invalidă, balanță insuficientă, cooldown, sesiune închisă, plafon, teză scurtă, regulă critică, impact peste alunecare.
 - **cere confirmare:** spike pe 5 min (pragul e reglabil), risc ≥ 7, impact ≥ 1% / 3%, lichiditate necunoscută, date mai vechi decât `staleSec`, preț mutat față de previzualizare, Anti-Tilt (≥ 3 pierderi), Burst Cadence, atenționări din reguli.
+- **ce vede panoul:** cel mult 3 fapte și o singură linie de rezolvare („Treci în DEMO”, „Redu mărimea…”, „Confirmă riscul…”). Teza, motivele rămase și regulile stau în „Teză și detalii”, închis implicit.
+- **N/A e separat:** o valoare lipsă apare ca `N/A` / „Date indisponibile”, grupată într-un singur motiv; nu e nici regulă respectată, nici atenționare de regulă, dar cere confirmare.
 - **vânzarea nu trece prin frână.** Doar Sell 100% pe o poziție ≥ `bigPositionPct` din capital cere o confirmare vizibilă.
 
 ## Execuția în doi pași
@@ -64,12 +68,16 @@ src/
 - Cooldown, limite de sesiune și teză obligatorie, recalculate mereu din trade-uri.
 - Cumpărarea nu are scurtătură de tastatură; tastele 1–4 doar aleg suma.
 
+## Graficul la eroare
+
+La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă există lumânări, rămân cu eticheta „Fallback local”; dacă lipsește biblioteca sau istoricul, seria e desenată în SVG din prețurile deja primite (buffer de 300), cu markere și reperele Avg Entry / preț. „Reîncearcă” reia importul și cererea. Mesajul apare doar când nu există nicio serie.
+
 ## Ce rămâne simulat
 
 - Execuția: pe hârtie, cu alunecarea ca cost maxim. LIVE nu are portofel, RPC sau semnare.
 - Tokenurile demo, istoricul și banda lor: generate din seed.
 - Feed-ul X și Wallet Tracker: DEMO, cu conturi inventate, până la un proxy propriu.
-- Dev și bundle: fără sursă gratuită (rămân „lipsesc datele”).
+- Dev și bundle: fără sursă gratuită (apar ca N/A).
 - Numerarul DEMO e ținut în $; afișarea în SOL urmează prețul SOL (10 SOL exact la pornire și la Reset).
 
-Pornire: `npm run dev` (port 5190) · teste: `npm test` (51) · publicare: `npm run deploy`.
+Pornire: `npm run dev` (port 5190) · teste: `npm test` (64) · publicare: `npm run deploy`.

@@ -101,6 +101,9 @@ interface DsPair {
   info?: { imageUrl?: string; socials?: { type: string; url: string }[]; websites?: { url: string }[] };
 }
 
+/** Vârsta pool-ului în minute; o dată absurdă (înainte de 2020 sau din viitor) devine necunoscută. */
+const ageOf = (createdMs?: number) => (createdMs && createdMs > Date.UTC(2020, 0, 1) && createdMs <= Date.now() ? (Date.now() - createdMs) / 60_000 : undefined);
+
 const isChain = (c: string): c is Chain => c === "solana" || c === "base" || c === "bsc";
 
 function socials(p: DsPair): Token["socials"] {
@@ -127,7 +130,7 @@ function fromPair(p: DsPair): Token {
     metrics: {
       liquidityUsd: p.liquidity?.usd,
       mcapUsd: p.marketCap ?? p.fdv,
-      ageMin: p.pairCreatedAt ? (Date.now() - p.pairCreatedAt) / 60_000 : undefined,
+      ageMin: ageOf(p.pairCreatedAt),
       buyRatioPct: n > 0 ? (tx!.buys / n) * 100 : undefined,
     },
     flags: {},
@@ -315,7 +318,7 @@ export async function radarLive(chain: Chain, kind: RadarKind): Promise<Token[]>
       metrics: {
         liquidityUsd: Number(a.reserve_in_usd) || undefined,
         mcapUsd: Number(a.market_cap_usd ?? a.fdv_usd ?? 0) || undefined,
-        ageMin: (Date.now() - Date.parse(a.pool_created_at)) / 60_000,
+        ageMin: ageOf(Date.parse(a.pool_created_at)),
         buyRatioPct: n ? (tx.buys / n) * 100 : undefined,
       },
       flags: {}, source: "live", updatedAt: Date.now(),

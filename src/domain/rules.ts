@@ -2,6 +2,7 @@
 // Nu ține stare: cooldown-ul și limitele se recalculează mereu din trade-uri, deci
 // regulile scrise de utilizator controlează direct ce se vede.
 
+import { NA } from "./labels";
 import type {
   Check, ExitRule, Flag, Metric, MetricRule, Rule, SessionRule,
   SessionView, Token, Trade,
@@ -46,7 +47,7 @@ export function evaluateToken(token: Token, rules: Rule[]): Check[] {
       const v = token.metrics[r.metric];
       const label = ruleLabel(r);
       if (v === undefined) {
-        out.push({ ruleId: r.id, label, status: "unknown", actual: "lipsesc datele", severity: r.severity });
+        out.push({ ruleId: r.id, label, status: "unknown", actual: NA, severity: r.severity });
         continue;
       }
       const ok = r.op === "min" ? v >= r.value : v <= r.value;
@@ -58,7 +59,7 @@ export function evaluateToken(token: Token, rules: Rule[]): Check[] {
       const v = token.flags[r.flag];
       const label = FLAGS[r.flag];
       if (v === undefined) {
-        out.push({ ruleId: r.id, label, status: "unknown", actual: "necunoscut", severity: r.severity });
+        out.push({ ruleId: r.id, label, status: "unknown", actual: NA, severity: r.severity });
         continue;
       }
       out.push({

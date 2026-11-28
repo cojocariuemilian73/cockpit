@@ -3,6 +3,7 @@ import { BadgeCheck, Eye, Heart, Search, Zap } from "lucide-react";
 import type { Token, Tweet } from "../domain/types";
 import { filterTweets, xSignal } from "../domain/signals";
 import { socialFeed } from "../data/x";
+import { DEMO, UNAVAILABLE } from "../domain/labels";
 import type { XMode } from "../data/adapters";
 import { age } from "./RadarColumn";
 
@@ -53,6 +54,7 @@ export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy }
             <button key={k} role="tab" aria-selected={mode === k} onClick={() => setMode(k)}>{l}</button>
           ))}
         </div>
+        {socialFeed.demo && <span className="tag-demo" title="Conturi inventate. Postările reale cer un proxy X (VITE_X_PROXY).">{DEMO}</span>}
         {sig && <span className={`xsig xsig-${sig.label}`} title={`${sig.mentions} mențiuni în 60 min, ${sig.kols} de la KOL`}>{sig.label}</span>}
       </div>
       <label className="xsearch">
@@ -60,9 +62,8 @@ export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy }
         <input value={query} onChange={(e) => onQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onQuery("")} placeholder="Filtrează postările" aria-label="Filtrează postările X" spellCheck={false} />
         {shown && rows && query && <span className="num dim">{shown.length}/{rows.length}</span>}
       </label>
-      {socialFeed.demo && <p className="demo-note">Feed DEMO cu conturi inventate. Pentru postări reale e nevoie de un proxy X (VITE_X_PROXY).</p>}
       <div className="xlist">
-        {err && !rows && <p className="empty">Feed-ul nu răspunde acum. Reîncerc la 45 s.</p>}
+        {err && !rows && <p className="empty">{UNAVAILABLE}. Reîncerc la 45 s.</p>}
         {!rows && !err && <p className="empty">Se încarcă…</p>}
         {rows?.length === 0 && <p className="empty">Nimeni nu vorbește încă despre {token.symbol}.</p>}
         {rows && rows.length > 0 && shown?.length === 0 && <p className="empty">Nicio postare cu „{query}”. <button className="link-btn" onClick={() => onQuery("")}>Șterge filtrul</button></p>}

@@ -15,13 +15,16 @@ describe("cele trei răspunsuri", () => {
   it("siguranța contractului: curat / atenție / pericol", () => {
     const v = (t = goodToken) => contractVerdict(t, evaluateToken(t, DEFAULT_RULES), riskScore(t, evaluateToken(t, DEFAULT_RULES)));
     expect(v().level).toBe("curat");
-    expect(v({ ...goodToken, flags: { ...goodToken.flags, lpBurned: undefined } }).level).toBe("atentie");
+    // o valoare lipsă nu e „atenție”: verdictul rămâne pe ce s-a evaluat, iar lipsa se spune separat
+    expect(v({ ...goodToken, flags: { ...goodToken.flags, lpBurned: undefined } })).toMatchObject({ level: "curat", reason: expect.stringContaining("N/A") });
+    expect(v({ ...goodToken, flags: { ...goodToken.flags, freezeRenounced: undefined } })).toMatchObject({ level: "na", label: "Date indisponibile" });
+    expect(v({ ...goodToken, metrics: { ...goodToken.metrics, top10Pct: 35 } }).level).toBe("atentie");
     expect(v({ ...goodToken, flags: { ...goodToken.flags, mintRenounced: false } })).toMatchObject({ level: "pericol", reason: expect.stringMatching(/mint/) });
   });
   it("tracțiunea pe 5 minute", () => {
     expect(traction(goodToken).label).toBe("Cumpărătorii domină");
     expect(traction({ ...goodToken, txns5m: { buys: 20, sells: 60 } }).tone).toBe("neg");
-    expect(traction({ ...goodToken, txns5m: undefined }).label).toBe("Date lipsă");
+    expect(traction({ ...goodToken, txns5m: undefined }).label).toBe("Date indisponibile");
   });
   it("semnalul X numără mențiunile recente, KOL-urile dublu", () => {
     const tw = [tweet({ ca: "a" }), tweet({ text: "$A urcă", author: { ...tweet({}).author, kol: true } }), tweet({ ca: "a", ts: NOW - 3 * 3600_000 })];

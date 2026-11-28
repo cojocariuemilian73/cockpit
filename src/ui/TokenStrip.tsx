@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Copy, Check as CheckIcon, ExternalLink, Star } from "lucide-react";
 import type { Token } from "../domain/types";
+import { NA, UNAVAILABLE } from "../domain/labels";
 import { fmtMetric } from "../domain/rules";
 
 export function fmtPrice(p: number) {
-  if (!Number.isFinite(p) || p <= 0) return "—";
+  if (!Number.isFinite(p) || p <= 0) return NA;
   if (p >= 1) return `$${p.toLocaleString("en-US", { maximumFractionDigits: 4 })}`;
   const zeros = Math.max(0, -Math.floor(Math.log10(p)) - 1);
   return `$${p.toFixed(Math.min(12, zeros + 4))}`;
@@ -27,10 +28,10 @@ export function TokenLogo({ token, size = 28 }: { token: Token; size?: number })
 function Badge({ ok, label, title }: { ok: boolean | undefined; label: string | [string, string, string]; title?: string }) {
   const text = typeof label === "string" ? label : label[ok === undefined ? 2 : ok ? 0 : 1];
   const cls = ok === undefined ? "unk" : ok ? "ok" : "bad";
-  return <span className={`sbadge sbadge-${cls}`} title={title ?? (ok === undefined ? "date lipsă" : undefined)}>{text}</span>;
+  return <span className={`sbadge sbadge-${cls}`} title={title ?? (ok === undefined ? UNAVAILABLE : undefined)}>{text}</span>;
 }
 
-const money = (v?: number) => (v === undefined ? "—" : fmtMetric("liquidityUsd", v).replace(" ", ""));
+const money = (v?: number) => (v === undefined ? NA : fmtMetric("liquidityUsd", v).replace(" ", ""));
 
 export function TokenStrip({ token, starred, onStar }: { token: Token; starred: boolean; onStar: () => void }) {
   const [copied, setCopied] = useState(false);
@@ -61,16 +62,16 @@ export function TokenStrip({ token, starred, onStar }: { token: Token; starred: 
         <div><dt>MC</dt><dd className="num">{money(token.metrics.mcapUsd)}</dd></div>
         <div><dt>Liq</dt><dd className="num">{money(token.metrics.liquidityUsd)}</dd></div>
         <div><dt>Vol 1h</dt><dd className="num">{money(token.volume1hUsd)}</dd></div>
-        <div><dt>Holderi</dt><dd className="num">{token.metrics.holders?.toLocaleString("ro-RO") ?? "—"}</dd></div>
+        <div><dt>Holderi</dt><dd className="num">{token.metrics.holders?.toLocaleString("ro-RO") ?? NA}</dd></div>
       </dl>
       <div className="strip-badges">
-        <Badge ok={token.flags.mintRenounced} label={["Mint off", "Mint ON", "Mint ?"]} />
-        <Badge ok={token.flags.freezeRenounced} label={["Freeze off", "Freeze ON", "Freeze ?"]} />
-        <Badge ok={token.flags.lpBurned} label={lp !== undefined ? `LP ${Math.round(lp)}% blocat` : ["LP burned", "LP neblocat", "LP ?"]} title={lp !== undefined ? `LP blocat/ars: ${lp.toFixed(1)}%` : undefined} />
+        <Badge ok={token.flags.mintRenounced} label={["Mint off", "Mint ON", "Mint N/A"]} />
+        <Badge ok={token.flags.freezeRenounced} label={["Freeze off", "Freeze ON", "Freeze N/A"]} />
+        <Badge ok={token.flags.lpBurned} label={lp !== undefined ? `LP ${Math.round(lp)}% blocat` : ["LP burned", "LP neblocat", "LP N/A"]} title={lp !== undefined ? `LP blocat/ars: ${lp.toFixed(1)}%` : undefined} />
         <Badge ok={top10 === undefined ? undefined : top10 < 30} label={top10 !== undefined ? `Top10 ${top10.toFixed(0)}%` : "Top10"} />
         {token.rug && <Badge ok={token.rug.score < 5} label={`RC ${token.rug.score}/10`} title={`RugCheck: ${token.rug.risks.map((r) => r.name).join(", ") || "fără riscuri"}`} />}
         {token.socials?.x && <a className="sbadge sbadge-link" href={token.socials.x} target="_blank" rel="noreferrer noopener">X <ExternalLink size={10} strokeWidth={2} /></a>}
-        {token.source === "mock" && <span className="sbadge sbadge-unk">demo</span>}
+        {token.source === "mock" && <span className="sbadge sbadge-unk">Demo</span>}
       </div>
     </div>
   );
