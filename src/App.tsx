@@ -22,6 +22,7 @@ import { Portfolio } from "./ui/Portfolio";
 import { SettingsPanel } from "./ui/SettingsPanel";
 import { Boundary } from "./ui/Boundary";
 import { ShortcutHelp, TiltBanner, Toasts, WalletModal } from "./ui/Overlays";
+import { j7ToTweet, parseJ7Paste } from "./data/j7Bridge";
 
 const TABS: [DrawerTab, string][] = [["reguli", "Reguli"], ["portofel", "Portofel"], ["setari", "Setări"]];
 type MobileView = "radar" | "chart" | "trade";
@@ -95,6 +96,17 @@ export default function App() {
     setView("chart");
   }
 
+  /** Quick-Ingest J7: parsează textul lipit, îl adaugă în feed și încarcă tokenul (fără cumpărare). */
+  function ingestJ7(text: string): string | null {
+    const ev = parseJ7Paste(text, Date.now());
+    if (!ev) return "N-am găsit nici CA Solana, nici link x.com în text.";
+    dispatch({ type: "j7Ingest", events: [ev] });
+    if (ev.extractedCa) void openToken(ev.extractedCa, "solana");
+    return null;
+  }
+  const j7Tweets = useMemo(() => s.j7.events.map(j7ToTweet), [s.j7.events]);
+  const j7Live = s.j7.events.some((e) => e.source !== "demo");
+
   const chainRef = useRef(tokenChain);
   chainRef.current = tokenChain;
   const sRef = useRef(s);
@@ -153,7 +165,7 @@ export default function App() {
         {token ? (
           <>
             <Boundary name="Banda tokenului"><TokenStrip token={token} pro={uiModeOf(s.settings) === "pro"} starred={s.watchlist.includes(token.id)} onStar={() => dispatch({ type: "star", token })} /></Boundary>
-            <Boundary name="Cele trei răspunsuri"><Answers token={token} checks={buy.checks} risk={buy.risk} tweets={caFeed.rows} now={s.now} /></Boundary>
+            <Boundary name="Cele trei răspunsuri"><Answers token={token} checks={buy.checks} risk={buy.risk} tweets={caFeed.rows || j7Tweets.length ? [...j7Tweets, ...(caFeed.rows ?? [])] : null} now={s.now} j7={j7Live} /></Boundary>
             <div className="chart-wrap">
               <Boundary name="Graficul"><Chart token={token} trades={s.trades} orders={s.orders} outageUntil={s.eph.outageUntil} /></Boundary>
               {tilt.active && (
@@ -208,7 +220,8 @@ export default function App() {
             {!focus && (
               <Boundary name="Feed-ul X" className="xfeed">
                 <XFeed token={token} others={others} caFeed={caFeed} query={s.eph.xQuery} now={s.now}
-                  onQuery={(q) => dispatch({ type: "xQuery", q })} onQuickBuy={quickBuy} onOpenToken={openToken} />
+                  onQuery={(q) => dispatch({ type: "xQuery", q })} onQuickBuy={quickBuy} onOpenToken={openToken}
+                  j7Events={s.j7.events} j7Seen={s.j7.seen} j7State={s.j7Status.state} onIngest={ingestJ7} />
               </Boundary>
             )}
           </>
@@ -238,7 +251,8 @@ export default function App() {
                   onAddIdea={(text) => dispatch({ type: "addIdea", text })} onRemoveIdea={(id) => dispatch({ type: "removeIdea", id })} />
               )}
               {drawer === "portofel" && <Portfolio trades={s.trades} tokens={s.tokens} cashUsd={s.cashUsd} bankrollUsd={s.bankrollUsd} equityUsd={equity} />}
-              {drawer === "setari" && <SettingsPanel settings={s.settings} solUsd={s.natives.solana} onChange={(patch) => dispatch({ type: "settings", patch })} />}
+              {drawer === "setari" && <SettingsPanel settings={s.settings} solUsd={s.natives.solana} onChange={(patch) => dispatch({ type: "settings", patch })}
+                j7Endpoint={s.j7.endpoint} j7Status={s.j7Status} onJ7Endpoint={(url) => dispatch({ type: "j7Endpoint", url })} />}
             </Boundary>
           </aside>
         </>

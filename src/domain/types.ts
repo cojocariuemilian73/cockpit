@@ -1,4 +1,5 @@
 import type { LabSnap, LabState } from "./autoPaper";
+import type { J7Source, J7State } from "../data/j7Bridge";
 
 // Schema de date. Tot ce e aici e serializabil (localStorage acum, Postgres/Supabase mai târziu).
 
@@ -80,6 +81,9 @@ export interface Tweet {
   ca?: string;
   chain?: Chain;
   demo: boolean;
+  /** venit din J7 (endpoint sau lipit), nu din feed-ul demo */
+  j7?: J7Source;
+  xUrl?: string;
 }
 
 export interface TrackedWallet { address: string; label: string; addedAt: number }
@@ -394,4 +398,6 @@ export interface Durable {
   brakeLog: BrakeEvent[];
   /** Auto-Paper Lab: doar DEMO, registru separat */
   lab: LabState;
+  /** J7 Social Bridge: endpoint-ul opțional, evenimentele și istoricul (link X / cont → CA). Fără credențiale. */
+  j7: J7State;
 }

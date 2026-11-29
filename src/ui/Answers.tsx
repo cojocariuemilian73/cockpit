@@ -5,7 +5,7 @@ import { contractVerdict, traction, xSignal } from "../domain/signals";
 import { DEMO, NA } from "../domain/labels";
 
 /** Trei răspunsuri care se citesc în sub 2 secunde: e sigur contractul, cine apasă acum, vorbește cineva despre el. */
-export function Answers({ token, checks, risk, tweets, now }: { token: Token; checks: Check[]; risk: RiskView | null; tweets: Tweet[] | null; now: number }) {
+export function Answers({ token, checks, risk, tweets, now, j7 = false }: { token: Token; checks: Check[]; risk: RiskView | null; tweets: Tweet[] | null; now: number; j7?: boolean }) {
   const v = risk ? contractVerdict(token, checks, risk) : null;
   const tr = traction(token);
   const x = tweets ? xSignal(tweets, token, now) : null;
@@ -40,7 +40,7 @@ export function Answers({ token, checks, risk, tweets, now }: { token: Token; ch
       <div className={`ans ans-x-${x?.label ?? "Liniște"}`}>
         <MessageCircle size={15} strokeWidth={2} aria-hidden />
         <div className="ans-txt">
-          <span className="ans-q">Semnal X{x?.demo ? ` · ${DEMO}` : ""}</span>
+          <span className="ans-q">Semnal X{j7 ? " · J7" : x?.demo ? ` · ${DEMO}` : ""}</span>
           <b>{x?.label ?? "…"}</b>
           <span className="ans-why num">{x ? `${x.mentions} mențiuni / 60 min · ${x.kols} KOL` : "se încarcă"}</span>
         </div>

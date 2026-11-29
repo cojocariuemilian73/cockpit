@@ -21,6 +21,7 @@ import { executionPort, swapRequest } from "../execution/port";
 import { setOutage } from "../data/faults";
 import { connectWallet, solBalance } from "../execution/wallet";
 import { DEFAULT_LAB, applyPatch, labProposals, labStep } from "../domain/autoPaper";
+import { DEFAULT_J7, J7_POLL_MS, endpointProblem, fetchJ7, mergeEvents, recordJ7, xReusedFor, type J7Event, type J7Seen } from "../data/j7Bridge";
 
 export interface Draft {
   side: "buy" | "sell";
@@ -83,6 +84,8 @@ export interface State extends Durable {
   seq: number;
   natives: Record<Chain, number>;
   feed: { okAt: number | null; errAt: number | null };
+  /** starea endpoint-ului J7: off (neconfigurat), ok, down (fallback pe Demo / N/A); nu se salvează */
+  j7Status: { state: "off" | "ok" | "down"; at: number; error?: string };
 }
 
 export type Action =
@@ -128,6 +131,10 @@ export type Action =
   | { type: "labToggle"; on: boolean }
   | { type: "labApply"; id: string }
   | { type: "labUndo" }
+  | { type: "j7Endpoint"; url: string | null }
+  | { type: "j7Status"; ok: boolean; error?: string }
+  | { type: "j7Ingest"; events: J7Event[] }
+  | { type: "addTokens"; tokens: Token[] }
   | { type: "uiMode"; mode: UiMode }
   | { type: "liveMev"; on: boolean }
   | { type: "wallet"; info: WalletInfo }
@@ -161,7 +168,7 @@ const DEFAULT_NATIVES: Record<Chain, number> = { solana: 150, base: 3000, bsc: 6
 const MAX_TOASTS = 4;
 const MAX_TOKENS = 60;
 
-const DURABLE_KEYS = ["mode", "chain", "cashUsd", "bankrollUsd", "rules", "ideas", "trades", "orders", "alerts", "settings", "tokens", "selectedId", "watchlist", "tracked", "brakeHits", "tiltHiddenDay", "live", "liveTxs", "brakeLog", "lab"] as const;
+const DURABLE_KEYS = ["mode", "chain", "cashUsd", "bankrollUsd", "rules", "ideas", "trades", "orders", "alerts", "settings", "tokens", "selectedId", "watchlist", "tracked", "brakeHits", "tiltHiddenDay", "live", "liveTxs", "brakeLog", "lab", "j7"] as const;
 
 export function durableOf(s: State): Durable {
   const out = {} as Record<string, unknown>;
@@ -191,7 +198,7 @@ export function createState(now: number, seed = 20261127): State {
     trades: [], orders: [], alerts: [],
     settings: DEFAULT_SETTINGS,
     tokens, selectedId: tokens[0].id, watchlist: tokens.map((t) => t.id), tracked: [],
-    brakeHits: 0, tiltHiddenDay: null, live: DEFAULT_LIVE, liveTxs: [], brakeLog: [], lab: DEFAULT_LAB,
+    brakeHits: 0, tiltHiddenDay: null, live: DEFAULT_LIVE, liveTxs: [], brakeLog: [], lab: DEFAULT_LAB, j7: DEFAULT_J7, j7Status: { state: "off", at: 0 },
     wallet: { status: "disconnected" }, provider: { configured: false, name: "" },
     draft: { side: "buy", amount: "0.5", thesis: "", tag: "narativă", orderType: "market", limitPrice: "", autoTp: true, auto2x: true },
     eph: freshEph(), toasts: [], now, seed, seq: 1, natives: { ...DEFAULT_NATIVES }, feed: { okAt: null, errAt: null },
@@ -464,9 +471,20 @@ function logBrake(s: State, token: Token, sizeUsd: number, outcome: BrakeEvent["
 const priceOf = (s: State, tokenId: string) => s.tokens.find((k) => k.id === tokenId)?.priceUsd ?? 0;
 
 /** Tokenurile păstrate: watchlist, cele cu poziții sau ordine, cel ales; restul se taie la MAX_TOKENS. */
+/** Trap Check primește „X refolosit” din istoricul J7: doar crește, niciodată nu șterge un semnal deja știut. */
+function withJ7Trap(tokens: Token[], seen: J7Seen): Token[] {
+  if (!Object.keys(seen).length) return tokens;
+  return tokens.map((t) => {
+    if (t.chain !== "solana") return t;
+    const r = xReusedFor(seen, t.ca);
+    if (!r.count || (t.trap?.xReused !== undefined && t.trap.xReused >= r.count)) return t;
+    return { ...t, trap: { ...t.trap, xReused: r.count, source: t.trap?.source ?? (t.source === "live" ? "live" : "demo") } };
+  });
+}
+
 function trimTokens(s: State, tokens: Token[]): Token[] {
   if (tokens.length <= MAX_TOKENS) return tokens;
-  const keep = new Set([...s.watchlist, ...s.trades.filter((t) => t.closedAt === undefined).map((t) => t.tokenId), ...s.orders.filter((o) => o.status === "open").map((o) => o.tokenId), s.selectedId]);
+  const keep = new Set([...s.watchlist, ...s.trades.filter((t) => t.closedAt === undefined).map((t) => t.tokenId), ...s.lab.trades.filter((t) => t.closedAt === undefined).map((t) => t.tokenId), ...s.orders.filter((o) => o.status === "open").map((o) => o.tokenId), s.selectedId]);
   const extra = tokens.filter((t) => !keep.has(t.id));
   const drop = new Set(extra.slice(0, tokens.length - MAX_TOKENS).map((t) => t.id));
   return tokens.filter((t) => !drop.has(t.id));
@@ -513,7 +531,7 @@ function step(s: State, a: Action): State {
         : [...s.tokens, { ...a.token, updatedAt: s.now }];
       const changed = a.token.id !== s.selectedId;
       return {
-        ...s, tokens: trimTokens(s, tokens), selectedId: a.token.id, chain: a.token.source === "live" ? a.token.chain : s.chain,
+        ...s, tokens: withJ7Trap(trimTokens(s, tokens), s.j7.seen), selectedId: a.token.id, chain: a.token.source === "live" ? a.token.chain : s.chain,
         draft: changed ? { ...freshDraft(s.draft), side: "buy", amount: a.amount ?? s.draft.amount } : { ...s.draft, side: "buy", amount: a.amount ?? s.draft.amount },
         eph: changed ? { ...s.eph, confirm: null, sellConfirm: null } : s.eph,
       };
@@ -644,6 +662,35 @@ function step(s: State, a: Action): State {
       const next = p ? applyPatch(s.rules, s.settings, p.patch) : null;
       if (!p || !next) return { ...s, toasts: pushToast(s, id("n"), "Propunerea nu mai e valabilă pe cazurile de acum. Nimic schimbat.", "warn") };
       return { ...s, ...next, lab: { ...s.lab, undo: { label: p.title, rules: s.rules, settings: s.settings } }, toasts: pushToast(s, id("n"), `Regulă aplicată: ${p.title}. O poți anula din Laborator.`, "good") };
+    }
+    case "j7Endpoint": {
+      const url = a.url?.trim() || undefined;
+      if (url && endpointProblem(url)) return { ...s, toasts: pushToast(s, id("n"), `Endpoint J7 refuzat: ${endpointProblem(url)}`, "warn") };
+      if (url === s.j7.endpoint) return s;
+      const { endpoint: _old, ...rest } = s.j7;
+      return { ...s, j7: url ? { ...rest, endpoint: url } : rest, j7Status: { state: url ? "down" : "off", at: s.now } };
+    }
+    case "j7Status":
+      if (!s.j7.endpoint) return s.j7Status.state === "off" ? s : { ...s, j7Status: { state: "off", at: s.now } };
+      return { ...s, j7Status: a.ok ? { state: "ok", at: s.now } : { state: "down", at: s.now, error: a.error } };
+    case "j7Ingest": {
+      const { events, added } = mergeEvents(s.j7.events, a.events);
+      if (!added.length) return s;
+      let seen = s.j7.seen;
+      let toasts = s.toasts;
+      // ordinea cronologică contează: primul CA văzut pe un link X e „originalul”
+      for (const e of [...added].sort((x, y) => x.timestamp - y.timestamp)) {
+        const r = recordJ7(seen, e);
+        seen = r.seen;
+        if (r.reusedFrom) toasts = pushToast({ ...s, toasts }, id("n"), `X refolosit: ${e.xUrl} a mai apărut pe ${r.reusedFrom.slice(0, 4)}…${r.reusedFrom.slice(-4)}. Trap Check îl marchează.`, "warn");
+      }
+      return { ...s, j7: { ...s.j7, events, seen }, tokens: withJ7Trap(s.tokens, seen), toasts };
+    }
+    case "addTokens": {
+      // tokenii aduși de J7: intră în listă (și pot fi evaluați de Auto-Paper în DEMO), fără să schimbe selecția
+      const fresh = a.tokens.filter((t) => !s.tokens.some((x) => x.id === t.id || x.ca === t.ca)).map((t) => ({ ...t, updatedAt: s.now }));
+      if (!fresh.length) return s;
+      return { ...s, tokens: withJ7Trap(trimTokens(s, [...s.tokens, ...fresh]), s.j7.seen) };
     }
     case "labUndo": {
       const u = s.lab.undo;
@@ -790,6 +837,31 @@ export function useCockpit() {
     const id = window.setInterval(load, 300_000);
     return () => { stop = true; window.clearInterval(id); };
   }, []);
+
+  // J7 Social Bridge: endpoint-ul opțional, citit la 10 s; la eroare, fallback pe Demo / N/A fără să oprească nimic
+  const j7Url = state.j7.endpoint;
+  useEffect(() => {
+    if (!j7Url) { dispatch({ type: "j7Status", ok: false }); return; }
+    let stop = false;
+    const poll = async () => {
+      try {
+        const events = await fetchJ7(j7Url, Date.now());
+        if (stop) return;
+        dispatch({ type: "j7Status", ok: true });
+        if (events.length) dispatch({ type: "j7Ingest", events });
+        // tokenii noi din J7 se încarcă (cel mult 3 pe ciclu), fără să schimbe selecția
+        const known = new Set(ref.current.tokens.map((t) => t.ca));
+        const cas = [...new Set(events.map((e) => e.extractedCa).filter((x): x is string => !!x && !known.has(x)))].slice(0, 3);
+        const found = (await Promise.all(cas.map((ca) => marketData.lookup("solana", ca, Date.now()).then((r) => r.token).catch(() => null)))).filter((t): t is Token => !!t);
+        if (!stop && found.length) dispatch({ type: "addTokens", tokens: found });
+      } catch (e) {
+        if (!stop) dispatch({ type: "j7Status", ok: false, error: e instanceof Error ? e.message : "eroare" });
+      }
+    };
+    poll();
+    const id = window.setInterval(poll, J7_POLL_MS);
+    return () => { stop = true; window.clearInterval(id); };
+  }, [j7Url]);
 
   // holderi, autorități, RugCheck și insideri pentru tokenul selectat
   const sel = selected(state);

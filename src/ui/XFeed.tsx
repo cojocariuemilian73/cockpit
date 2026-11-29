@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { BadgeCheck, Eye, Heart, Search, Zap } from "lucide-react";
+import { BadgeCheck, ClipboardPaste, Eye, Heart, Search, Zap } from "lucide-react";
+import { j7ToTweet, xReusedFor, type J7Event, type J7Seen } from "../data/j7Bridge";
 import type { Token, Tweet } from "../domain/types";
 import { filterTweets, xSignal } from "../domain/signals";
 import { socialFeed } from "../data/x";
@@ -50,16 +51,48 @@ function sinceLaunch(tok: Token | undefined, ts: number, now: number): string | 
   return m < 0 ? "înainte de lansare" : `+${age(m)} de la lansare`;
 }
 
-export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy, onOpenToken }: {
+/** Quick-Ingest: lipești alerta din J7, parser-ul scoate CA-ul, @autorul și link-ul X. */
+function J7Ingest({ onIngest }: { onIngest: (text: string) => string | null }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const submit = (t = text) => {
+    const e = onIngest(t);
+    setErr(e);
+    if (!e) { setText(""); setOpen(false); }
+  };
+  if (!open) return <button className="j7-open" onClick={() => setOpen(true)} title="Lipește o alertă din J7: CA, @autor, link x.com"><ClipboardPaste size={12} strokeWidth={2} aria-hidden /> Lipește din J7</button>;
+  return (
+    <div className="j7-ingest">
+      <textarea value={text} rows={3} autoFocus placeholder="Lipește alerta J7 (text, @autor, link x.com, CA)" aria-label="Alertă J7"
+        onChange={(e) => { setText(e.target.value); setErr(null); }}
+        onPaste={(e) => { const t = e.clipboardData.getData("text"); if (t) { e.preventDefault(); setText(t); submit(t); } }}
+        onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submit(); if (e.key === "Escape") setOpen(false); }} />
+      <div className="j7-actions">
+        {err ? <span className="j7-err">{err}</span> : <span className="dim">Ctrl+Enter adaugă · nu cumpără nimic</span>}
+        <button className="btn-ghost small" onClick={() => setOpen(false)}>Închide</button>
+        <button className="btn-ghost small" onClick={() => submit()} disabled={!text.trim()}>Adaugă</button>
+      </div>
+    </div>
+  );
+}
+
+export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy, onOpenToken, j7Events = [], j7Seen = {}, j7State = "off", onIngest }: {
   token: Token; others: Token[]; caFeed: FeedState; query: string; now: number;
   onQuery: (q: string) => void; onQuickBuy: (ca: string, chain: Tweet["chain"]) => void;
   /** doar selectează OG-ul, nu cumpără */
   onOpenToken: (ca: string, chain?: Tweet["chain"]) => void;
+  j7Events?: J7Event[]; j7Seen?: J7Seen; j7State?: "off" | "ok" | "down";
+  /** textul lipit → null dacă a mers, altfel motivul */
+  onIngest: (text: string) => string | null;
 }) {
   const byCa = (ca?: string) => (ca ? (token.ca === ca ? token : others.find((o) => o.ca === ca)) : undefined);
   const [mode, setMode] = useState<XMode>("ca");
   const own = useSocialFeed(mode === "ca" ? null : token, mode, others);
-  const { rows, err } = mode === "ca" ? caFeed : own;
+  const { rows: base, err } = mode === "ca" ? caFeed : own;
+  // evenimentele J7 stau deasupra, în toate modurile: sunt alertele tale, nu feed-ul demo
+  const j7Rows = j7Events.map(j7ToTweet);
+  const rows = base || j7Rows.length ? [...j7Rows, ...(base ?? [])] : null;
   const shown = rows ? filterTweets(rows, query) : null;
   const sig = rows ? xSignal(rows, token, now) : null;
 
@@ -71,6 +104,7 @@ export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy, 
             <button key={k} role="tab" aria-selected={mode === k} onClick={() => setMode(k)}>{l}</button>
           ))}
         </div>
+        {j7Events.length > 0 && <span className="tag-j7" title={`${j7Events.length} alerte J7${j7State === "down" ? " · endpoint-ul nu răspunde" : ""}`}>J7</span>}
         {socialFeed.demo && <span className="tag-demo" title="Conturi inventate. Postările reale cer un proxy X (VITE_X_PROXY).">{DEMO}</span>}
         {sig && <span className={`xsig xsig-${sig.label}`} title={`${sig.mentions} mențiuni în 60 min, ${sig.kols} de la KOL`}>{sig.label}</span>}
       </div>
@@ -79,6 +113,7 @@ export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy, 
         <input value={query} onChange={(e) => onQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onQuery("")} placeholder="Filtrează postările" aria-label="Filtrează postările X" spellCheck={false} />
         {shown && rows && query && <span className="num dim">{shown.length}/{rows.length}</span>}
       </label>
+      <J7Ingest onIngest={onIngest} />
       <div className="xlist">
         {err && !rows && <p className="empty">{UNAVAILABLE}. Reîncerc la 45 s.</p>}
         {!rows && !err && <p className="empty">Se încarcă…</p>}
@@ -89,8 +124,9 @@ export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy, 
           const tag = t.ca ? ogTag(tok) : null;
           const when = t.ca ? sinceLaunch(tok, t.ts, now) : null;
           const og = tok?.trap?.clone ? tok.trap.og : undefined;
+          const reused = t.j7 && t.ca ? xReusedFor(j7Seen, t.ca) : null;
           return (
-          <article key={t.id} className="tweet">
+          <article key={t.id} className={`tweet ${t.j7 ? "tweet-j7" : ""}`}>
             <Avatar seed={t.author.avatarSeed} />
             <div className="tweet-body">
               <div className="tweet-head">
@@ -98,12 +134,16 @@ export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy, 
                 {t.author.verified && <BadgeCheck size={12} strokeWidth={2.25} className="verified" aria-label="verificat" />}
                 <span className="dim ell">@{t.author.handle}</span>
                 <span className="dim num">· {age((now - t.ts) / 60_000)}</span>
+                {t.j7 && <span className="tag-j7">J7</span>}
+                {reused && reused.count > 0 && <span className="xtrap xtrap-clone" title={`Același link X a mai apărut pe ${reused.firstCa}`}>X refolosit</span>}
                 {tag && <span className={`xtrap xtrap-${tag.cls}`} title={og ? `Există un token mai vechi cu același nume: ${og.symbol}` : undefined}>{tag.text}</span>}
               </div>
               <p className="tweet-text">{t.text}</p>
               <div className="tweet-foot">
-                <span className="dim num"><Eye size={11} strokeWidth={2} aria-hidden /> {compact(t.views)}</span>
-                <span className="dim num"><Heart size={11} strokeWidth={2} aria-hidden /> {compact(t.likes)}</span>
+                {!t.j7 && <span className="dim num"><Eye size={11} strokeWidth={2} aria-hidden /> {compact(t.views)}</span>}
+                {!t.j7 && <span className="dim num"><Heart size={11} strokeWidth={2} aria-hidden /> {compact(t.likes)}</span>}
+                {t.xUrl && <a className="link-btn" href={t.xUrl} target="_blank" rel="noopener noreferrer" title={t.xUrl}>x.com</a>}
+                {t.j7 && t.ca && <button className="link-btn" onClick={() => onOpenToken(t.ca!, t.chain)} title="Încarcă tokenul în Cockpit. Nu cumpără.">Încarcă</button>}
                 {when && <span className="dim num">{when}</span>}
                 {og && <button className="link-btn" onClick={() => onOpenToken(og.ca, og.chain)} title="Selectează OG-ul. Nu cumpără nimic.">Vezi OG</button>}
                 {t.ca && (

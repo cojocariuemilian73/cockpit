@@ -4,6 +4,7 @@ import type { Durable } from "./types";
 import { checkInvariants } from "./invariants";
 import { DEFAULT_LIVE } from "./live";
 import { DEFAULT_LAB } from "./labDefaults";
+import { DEFAULT_J7 } from "../data/j7Bridge";
 
 export const SCHEMA = "cockpit.demo";
 export const VERSION = 4;
@@ -101,11 +102,19 @@ const durable = obj({
     log: arr(obj({ id: str, at: num, tokenId: str, symbol: str, kind: oneOf("intrat", "refuzat", "închis"), reason: str, snap: any, pnlUsd: opt(num) })),
     undo: any,
   })),
+  j7: opt(obj({
+    endpoint: opt(str),
+    events: arr(obj({
+      id: str, authorHandle: opt(str), authorDisplayName: opt(str), text: str, timestamp: num, xUrl: opt(str), extractedCa: opt(str),
+      chain: opt(chain), source: oneOf("j7-bridge", "j7-paste", "demo"),
+    })),
+    seen: record(arr(str)),
+  })),
 });
 
 /** Câmpurile adăugate după v4 primesc valori implicite: un export vechi rămâne valid. */
-function withDefaults(d: Partial<Durable> & Omit<Durable, "live" | "liveTxs" | "brakeLog" | "lab">): Durable {
-  return { ...d, live: { ...DEFAULT_LIVE, ...d.live }, liveTxs: d.liveTxs ?? [], brakeLog: d.brakeLog ?? [], lab: d.lab ?? DEFAULT_LAB };
+function withDefaults(d: Partial<Durable> & Omit<Durable, "live" | "liveTxs" | "brakeLog" | "lab" | "j7">): Durable {
+  return { ...d, live: { ...DEFAULT_LIVE, ...d.live }, liveTxs: d.liveTxs ?? [], brakeLog: d.brakeLog ?? [], lab: d.lab ?? DEFAULT_LAB, j7: d.j7 ?? DEFAULT_J7 };
 }
 
 export type ImportResult = { ok: true; data: Durable } | { ok: false; error: string };
@@ -118,7 +127,7 @@ export function parseImport(text: string): ImportResult {
   if (head.version !== VERSION) return { ok: false, error: `Versiunea ${String(head.version)} nu e suportată (aștept ${VERSION}).` };
   const err = durable(head.data, "data");
   if (err) return { ok: false, error: err };
-  const data = withDefaults(head.data as Partial<Durable> & Omit<Durable, "live" | "liveTxs" | "brakeLog" | "lab">);
+  const data = withDefaults(head.data as Partial<Durable> & Omit<Durable, "live" | "liveTxs" | "brakeLog" | "lab" | "j7">);
   const broken = checkInvariants(data);
   if (broken.length) return { ok: false, error: `Date incoerente: ${broken[0]}.` };
   return { ok: true, data };

@@ -140,6 +140,29 @@ Comutatorul este lângă BUY / SELL (`settings.uiMode`, implicit Ghidat). Schimb
   - snipe, vârsta wallet-ului dev și X refolosit rămân N/A: nu au sursă gratuită.
 - Stresul „Date lipsă / 429” șterge și Trap Check, iar „Restabilește” îl readuce.
 
+## J7 Social Bridge & Quick-Ingest
+
+`data/j7Bridge.ts` aduce alertele J7 în Cockpit, fără chei și fără credențiale. Un URL cu utilizator/parolă sau cu parametri de tip cheie/token e refuzat.
+
+- **Modelul** `J7Event`: `id`, `authorHandle`, `authorDisplayName`, `text`, `timestamp`, `xUrl`, `extractedCa`, `source` (`j7-bridge` / `j7-paste` / `demo`).
+- **Quick-Ingest** („Lipește din J7” în feed-ul X), prin `parseJ7Paste`:
+  - extrage primul CA Solana din afara link-urilor (base58, 32–44 de caractere, cu litere și cifre);
+  - extrage primul link x.com / twitter.com, normalizat la `https://x.com/<cale>`;
+  - autorul vine din @-ul din text sau, dacă lipsește, din link;
+  - postarea intră în feed cu eticheta J7, iar tokenul se încarcă (fără cumpărare).
+- **Endpoint opțional** (Setări → J7 Social Bridge, ex. `http://127.0.0.1:8787/events`):
+  - are buton de test; e citit la 10 s, cu timeout de 4 s;
+  - răspunsul e o listă sau `{ events: [...] }` și se validează câmp cu câmp;
+  - la eroare starea devine `down`, iar feed-ul rămâne pe Demo / N/A;
+  - tokenii noi (cel mult 3 pe ciclu) intră în listă fără să schimbe selecția (`addTokens`);
+  - endpoint-ul trebuie să trimită CORS (`Access-Control-Allow-Origin`, `Access-Control-Allow-Private-Network: true` pentru 127.0.0.1).
+- **X refolosit**:
+  - `durable.j7.seen` păstrează cheie → CA-uri, în ordinea apariției. Cheile sunt link-ul X exact și, pentru link-ul unui cont (nu al unei postări), contul.
+  - Un CA care apare pe o cheie după alt CA primește `trap.xReused = n` (avertisment în Trap Check, confirmare la BUY), plus eticheta „X refolosit” în feed. CA-ul inițial nu e marcat.
+  - Valoarea doar crește. Lipsa refolosirii rămâne N/A, nu „X nou”.
+- **Semnal X**: „· J7” când există evenimente J7, altfel „· Demo” ca înainte.
+- **Auto-Paper**: tokenii aduși de J7 sunt în listă, deci laboratorul îi evaluează în DEMO. În LIVE, J7 doar informează: laboratorul e oprit și nu pleacă nimic.
+
 ## Auto-Paper Lab
 
 Paper trading automat, **doar în DEMO**, pe un registru separat (`durable.lab`). Numerarul DEMO, trade-urile utilizatorului și cele 50 de cazuri din Validare nu se ating. Invariantul o verifică: niciun trade `source: "auto-paper"` nu poate fi în `trades`.
@@ -210,4 +233,4 @@ La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă exi
 - Bundle la lansare: fără sursă gratuită (apare ca N/A). Istoricul dev-ului vine doar când RugCheck îl are.
 - Numerarul DEMO e ținut în $; afișarea în SOL urmează prețul SOL (10 SOL exact la pornire și la Reset).
 
-Pornire: `npm run dev` (port 5190) · teste: `npm test` (147) · publicare: `npm run deploy`.
+Pornire: `npm run dev` (port 5190) · teste: `npm test` (165) · publicare: `npm run deploy`.
