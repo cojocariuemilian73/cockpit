@@ -15,6 +15,8 @@ export interface SwapRequest {
   qty?: number;
   slippageBps: number;
   priorityFeeSol: number;
+  /** trimitere protejată împotriva sandwich-ului (bundle Jito / RPC privat), dacă providerul o suportă */
+  mevProtect: boolean;
 }
 
 export interface ExecutionPort {
@@ -34,9 +36,9 @@ export const unconfiguredPort: ExecutionPort = {
 export const executionPort: ExecutionPort = unconfiguredPort;
 
 /** Cererea de swap pentru o tranzacție din coadă; null dacă lipsește ce trebuie (poziția închisă între timp). */
-export function swapRequest(tx: LiveTx, trades: Trade[], chain: Chain, slippageBps: number, priorityFeeSol: number): SwapRequest | null {
-  if (tx.side === "buy") return tx.proto && tx.sizeUsd ? { id: tx.id, side: "buy", chain, ca: tx.proto.ca, sizeUsd: tx.sizeUsd, slippageBps, priorityFeeSol } : null;
+export function swapRequest(tx: LiveTx, trades: Trade[], chain: Chain, slippageBps: number, priorityFeeSol: number, mevProtect = true): SwapRequest | null {
+  if (tx.side === "buy") return tx.proto && tx.sizeUsd ? { id: tx.id, side: "buy", chain, ca: tx.proto.ca, sizeUsd: tx.sizeUsd, slippageBps, priorityFeeSol, mevProtect } : null;
   const t = trades.find((x) => x.id === tx.tradeId && x.closedAt === undefined);
   if (!t || !tx.pct) return null;
-  return { id: tx.id, side: "sell", chain, ca: t.ca, qty: (t.remainingQty * Math.min(100, tx.pct)) / 100, slippageBps, priorityFeeSol };
+  return { id: tx.id, side: "sell", chain, ca: t.ca, qty: (t.remainingQty * Math.min(100, tx.pct)) / 100, slippageBps, priorityFeeSol, mevProtect };
 }

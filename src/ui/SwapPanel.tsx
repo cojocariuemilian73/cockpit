@@ -10,6 +10,7 @@ import { NATIVE } from "../data/market";
 import { NA, DEMO } from "../domain/labels";
 import { NATIVE_PRESETS, type Draft, type PendingBuy } from "../store/cockpit";
 import { fmtPrice } from "./TokenStrip";
+import { amountPresets, guideSteps, holdMs, plainWhy, sizeModeOf, uiModeOf, visiblePresets, type UiMode } from "../domain/guide";
 
 const TAGS: ThesisTag[] = ["narativă", "momentum", "smart money", "revenire", "altceva"];
 const ACTION: Record<BrakeAction, string> = { proceed: "Poți intra", confirm: "Confirmă conștient", reduce: "Redu miza", wait: "Așteaptă" };
@@ -86,6 +87,8 @@ interface Props {
   /** starea LIVE (wallet, Kill-Switch, plafoane, tranzacții în zbor); lipsă în DEMO */
   liveBar?: React.ReactNode;
   liveReady: boolean;
+  bankrollUsd: number;
+  onUiMode: (m: UiMode) => void;
   detailsOpen: boolean;
   onDetails: (open: boolean) => void;
 }
@@ -160,6 +163,12 @@ export function SwapPanel(p: Props) {
   const position = p.openTrades.reduce((acc, t) => ({ size: acc.size + t.sizeUsd, pnl: acc.pnl + markToMarket(t, token.priceUsd), value: acc.value + positionValue(t, token.priceUsd) }), { size: 0, pnl: 0, value: 0 });
   const sellConfirming = p.sellConfirm === token.id;
   const preset = p.settings.preset;
+  const mode = uiModeOf(p.settings);
+  const pro = mode === "pro";
+  const sizeMode = pro ? sizeModeOf(p.settings) : "fix";
+  const amounts = amountPresets(sizeMode, NATIVE_PRESETS[p.chain], p.bankrollUsd, p.nativeUsd);
+  const steps = pro ? [] : guideSteps(buy, words, session.minThesisWords);
+  const why = pro ? null : plainWhy(dec);
 
   return (
     <section className="swap" aria-label="Execuție">
@@ -167,6 +176,10 @@ export function SwapPanel(p: Props) {
       <div className="side-switch" role="radiogroup" aria-label="Direcție">
         <button role="radio" aria-checked={d.side === "buy"} className="buy" onClick={() => p.onDraft({ side: "buy" })}>BUY</button>
         <button role="radio" aria-checked={d.side === "sell"} className="sell" onClick={() => p.onDraft({ side: "sell" })}>SELL</button>
+        <button role="switch" aria-checked={pro} className="mode-tgl" onClick={() => p.onUiMode(pro ? "ghidat" : "pro")}
+          title={pro ? "Mod Pro: presete în %, Turbo/Advanced, ordine limită, date dense. Apasă pentru Ghidat." : "Mod Ghidat: pași și explicații, doar Normal/Safe. Apasă pentru Pro. Pozițiile și jurnalul rămân."}>
+          {pro ? "Pro" : "Ghidat"}
+        </button>
       </div>
 
       {d.side === "sell" ? (
@@ -195,19 +208,25 @@ export function SwapPanel(p: Props) {
       ) : (
         <>
           <div className="seg presets" role="radiogroup" aria-label="Presetare de execuție">
-            {PRESET_ORDER.map((k) => (
+            {visiblePresets(mode, PRESET_ORDER).map((k) => (
               <button key={k} role="radio" aria-checked={preset === k} onClick={() => p.onPreset(k)} title={k === "advanced" ? "Alunecare, prioritate și pragul de spike, la alegere" : PRESETS[k].hint}>
                 {k === "advanced" ? "Advanced" : PRESETS[k].label}
               </button>
             ))}
           </div>
-          {preset === "advanced" && <Advanced settings={p.settings} sym={sym} onSettings={p.onSettings} />}
+          {pro && preset === "advanced" && <Advanced settings={p.settings} sym={sym} onSettings={p.onSettings} />}
 
           <div className="row-between">
-            <div className="seg xs" role="radiogroup" aria-label="Tip ordin">
-              <button role="radio" aria-checked={!limit} onClick={() => p.onDraft({ orderType: "market" })}>Piață</button>
-              <button role="radio" aria-checked={limit} onClick={() => p.onDraft({ orderType: "limit" })}>Limită</button>
-            </div>
+            {pro ? (
+              <div className="seg xs" role="radiogroup" aria-label="Tip ordin">
+                <button role="radio" aria-checked={!limit} onClick={() => p.onDraft({ orderType: "market" })}>Piață</button>
+                <button role="radio" aria-checked={limit} onClick={() => p.onDraft({ orderType: "limit" })}>Limită</button>
+              </div>
+            ) : (
+              <ol className="steps" aria-label="Pașii intrării">
+                {steps.map((st, i) => <li key={st.key} className={st.ok ? "ok" : ""} title={st.ok ? "în regulă" : "de rezolvat"}><span className="num">{i + 1}</span>{st.label}</li>)}
+              </ol>
+            )}
             {limit && (
               <label className="inline">≤ <input className="in num xs wide" inputMode="decimal" value={d.limitPrice} placeholder={(token.priceUsd * 0.85).toPrecision(3)}
                 onChange={(e) => p.onDraft({ limitPrice: e.target.value })} aria-label="Preț limită în dolari" /> $</label>
@@ -219,16 +238,22 @@ export function SwapPanel(p: Props) {
           </div>
 
           <div className="amts">
-            {NATIVE_PRESETS[p.chain].map((v, i) => {
-              const over = v * p.nativeUsd > buy.capUsd + 0.005;
+            {amounts.map((a, i) => {
+              const over = a.usd > buy.capUsd + 0.005;
               return (
-                <button key={v} className="amt" aria-pressed={parseFloat(d.amount) === v} disabled={closed}
-                  title={over ? `Peste plafonul de acum (${fmtUsd(buy.capUsd)})` : `≈ ${fmtUsd(v * p.nativeUsd)} · tasta ${i + 1}`}
-                  onClick={() => p.onDraft({ amount: String(v) })}>
-                  {over && <Lock size={10} strokeWidth={2.25} aria-hidden />}{v}<kbd className="amt-k" aria-hidden>{i + 1}</kbd>
+                // în Ghidat, o sumă peste plafon nu se poate alege deloc
+                <button key={a.label} className="amt" aria-pressed={d.amount === a.amount} disabled={closed || (!pro && over) || !(parseFloat(a.amount) > 0)}
+                  title={over ? `Peste plafonul de acum (${fmtUsd(buy.capUsd)})` : `≈ ${fmtUsd(a.usd)} · tasta ${i + 1}`}
+                  onClick={() => p.onDraft({ amount: a.amount })}>
+                  {over && <Lock size={10} strokeWidth={2.25} aria-hidden />}{a.label}<kbd className="amt-k" aria-hidden>{i + 1}</kbd>
                 </button>
               );
             })}
+            {pro && (
+              <button className="amt amt-mode" onClick={() => p.onSettings({ sizeMode: sizeMode === "pct" ? "fix" : "pct" })} title={sizeMode === "pct" ? "Presete în % din capital. Apasă pentru sume fixe." : "Presete fixe. Apasă pentru % din capital."}>
+                {sizeMode === "pct" ? "%" : sym}
+              </button>
+            )}
           </div>
           <label className="amount-in">
             <input className="in num" inputMode="decimal" value={d.amount} onChange={(e) => p.onDraft({ amount: e.target.value })} aria-label={`Suma în ${sym}`} disabled={closed} />
@@ -257,6 +282,7 @@ export function SwapPanel(p: Props) {
               </ul>
             )}
             {dec.fix && <Fix fix={dec.fix} onAct={fixAction} />}
+            {why && <p className="why">{why}</p>}
             <details className="brake-more" open={p.detailsOpen} onToggle={(e) => p.onDetails((e.target as HTMLDetailsElement).open)}>
               <summary>
                 Teză și detalii
@@ -287,13 +313,14 @@ export function SwapPanel(p: Props) {
               </div>
             </div>
           ) : (
-            <HoldButton enabled={!blocked} holdMs={1000} tone={dec.triggered ? "brake" : "buy"} onConfirm={() => p.onBuy(nextNonce(), dec.snapshotPrice)}>
+            <HoldButton enabled={!blocked} holdMs={holdMs(mode)} tone={dec.triggered ? "brake" : "buy"} onConfirm={() => p.onBuy(nextNonce(), dec.snapshotPrice)}>
               {blocked
                 ? <><Lock size={13} strokeWidth={2.25} aria-hidden /> Cumpărare blocată</>
                 : <>Ține apăsat: {limit ? "ordin limită" : "BUY"} <span className="num">{d.amount} {sym}</span>{dec.requiresConfirmation && " · cere confirmare"}</>}
             </HoldButton>
           )}
-          <p className="paper">{p.mode === "demo" ? `${DEMO}: bani simulați, nicio tranzacție reală.` : p.liveReady ? "LIVE: tranzacțiile pleacă prin providerul configurat, după confirmarea din wallet." : "LIVE incomplet: nimic nu pleacă on-chain până nu e totul bifat."}</p>
+          {/* în LIVE, bara de stare de sus spune deja ce e conectat; aici doar când totul e gata */}
+          {(p.mode === "demo" || p.liveReady) && <p className="paper">{p.mode === "demo" ? `${DEMO}: bani simulați, nicio tranzacție reală.` : "LIVE: tranzacțiile pleacă prin providerul configurat, după confirmarea din wallet."}</p>}
         </>
       )}
     </section>

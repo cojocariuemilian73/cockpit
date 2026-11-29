@@ -25,6 +25,8 @@ interface Props {
   bankrollUsd: number;
   liveTxs: LiveTx[];
   mode: Mode;
+  /** mod Pro: Sell 25%, planul de ieșire vizibil pe rând */
+  pro: boolean;
   onStress: (k: StressScenario) => void;
   now: number;
   sellConfirm: string | null;
@@ -93,7 +95,7 @@ function Positions(p: Props) {
     <>
       {open.length > 0 && (
         <table className="grid">
-          <thead><tr><th>token</th><th className="r">investit</th><th className="r">valoare</th><th className="r">PnL</th><th className="r">stop</th><th>2x</th><th className="hide-sm">teză</th><th></th></tr></thead>
+          <thead><tr><th>token</th><th className="r">investit</th><th className="r">valoare</th><th className="r">PnL</th><th className="r">stop</th><th>{p.pro ? "plan" : "2x"}</th><th className="hide-sm">teză</th><th></th></tr></thead>
           <tbody>
             {open.map((t) => {
               const px = price(t);
@@ -107,8 +109,13 @@ function Positions(p: Props) {
                     <td className="num r">{fmtUsd(t.sizeUsd)}</td>
                     <td className="num r">{fmtUsd(positionValue(t, px))}</td>
                     <td className="r"><span className={`num ${pnl >= 0 ? "pos" : "neg"}`}>{fmtPct((pnl / t.sizeUsd) * 100)}</span> <Signed v={pnl} /></td>
-                    <td className="num r dim" title={exitLegs(t).map((l) => `${l.label}: ${l.state}`).join(" · ")}>−{Math.max(0, stopDist).toFixed(1)}%</td>
-                    <td><Toggle2x t={t} onToggle={() => p.onToggle2x(t.id)} /></td>
+                    <td className="num r dim" title={exitLegs(t).map((l) => `${l.label}: ${l.state}`).join(" · ")}>−{Math.max(0, stopDist).toLocaleString("ro-RO", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</td>
+                    <td>{p.pro ? (
+                      <span className="legs-inline">
+                        <Toggle2x t={t} onToggle={() => p.onToggle2x(t.id)} />
+                        {exitLegs(t).filter((l) => l.key !== "2x").map((l) => <span key={l.key} className={`leg-${l.state}`} title={`${l.label}: ${l.state} · ${fmtPrice(l.price)}`}>{l.key === "TP" ? "TP" : t.tpHit && t.trailPct > 0 ? "TR" : "SL"}</span>)}
+                      </span>
+                    ) : <Toggle2x t={t} onToggle={() => p.onToggle2x(t.id)} />}</td>
                     <td className="hide-sm dim ell thesis-cell" title={t.thesis.text}>{t.thesis.text}</td>
                     <td className="r actions">
                       {confirming ? (
@@ -119,6 +126,7 @@ function Positions(p: Props) {
                         </>
                       ) : (
                         <>
+                          {p.pro && <button className="sell-btn" onClick={() => p.onSell(t.id, 25)}>25%</button>}
                           <button className="sell-btn" onClick={() => p.onSell(t.id, 50)}>Sell 50%</button>
                           <button className="sell-btn strong" onClick={() => p.onSell(t.id, 100)}>Sell 100%</button>
                           <button className="ibtn sm" onClick={() => setEdit(edit === t.id ? null : t.id)} aria-expanded={edit === t.id} aria-label="Plan de ieșire"><SlidersHorizontal size={12} strokeWidth={2} /></button>
@@ -246,7 +254,7 @@ export function BottomPanel(p: Props) {
       <div className="bottom-body">
         {tab === "pozitii" && <Positions {...p} />}
         {tab === "istoric" && <History {...p} />}
-        {tab === "validare" && <Validation trades={p.trades} brakeLog={p.brakeLog} bankrollUsd={p.bankrollUsd} mode={p.mode} onStress={p.onStress} />}
+        {tab === "validare" && <Validation trades={p.trades} brakeLog={p.brakeLog} bankrollUsd={p.bankrollUsd} mode={p.mode} pro={p.pro} onStress={p.onStress} />}
         {tab === "alerte" && <AutoAlerts {...p} />}
         {tab === "tranzactii" && (p.token ? <TapeTable token={p.token} /> : <p className="empty">Alege un token.</p>)}
         {tab === "holderi" && (p.token ? <Holders token={p.token} /> : <p className="empty">Alege un token.</p>)}

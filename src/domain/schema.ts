@@ -72,6 +72,7 @@ const token = obj({
 const settings = obj({
   preset: oneOf("turbo", "normal", "safe", "advanced"), slippageBps: num, priorityFeeSol: num, spikePct: num, burstMax: num, burstWindowMin: num,
   tiltLosses: num, staleSec: num, requotePct: num, bigPositionPct: num, liveTick: bool, notifications: bool, orderTtlMin: num,
+  uiMode: opt(oneOf("ghidat", "pro")), sizeMode: opt(oneOf("fix", "pct")),
 });
 
 const durable = obj({
@@ -82,7 +83,7 @@ const durable = obj({
   settings, tokens: arr(token), selectedId: nullable(str), watchlist: arr(str),
   tracked: arr(obj({ address: str, label: str, addedAt: num })), brakeHits: num, tiltHiddenDay: nullable(str),
   // adăugate după versiunea 4 a stării: lipsesc din exporturile vechi și primesc valori implicite
-  live: opt(obj({ maxBuyUsd: num, maxSlippageBps: num, maxPriorityFeeSol: num, killSwitch: bool })),
+  live: opt(obj({ maxBuyUsd: num, maxSlippageBps: num, maxPriorityFeeSol: num, killSwitch: bool, mevProtect: opt(bool) })),
   liveTxs: opt(arr(obj({
     id: str, side: oneOf("buy", "sell"), tokenId: str, symbol: str, createdAt: num, status: oneOf("queued", "sent", "unknown"),
     sentAt: opt(num), sizeUsd: opt(num), proto: opt(trade), tradeId: opt(str), pct: opt(num), reason: opt(oneOf("tp", "sl", "breakeven", "trailing", "timp", "manual", "2x")),
@@ -92,7 +93,7 @@ const durable = obj({
 
 /** Câmpurile adăugate după v4 primesc valori implicite: un export vechi rămâne valid. */
 function withDefaults(d: Partial<Durable> & Omit<Durable, "live" | "liveTxs" | "brakeLog">): Durable {
-  return { ...d, live: d.live ?? DEFAULT_LIVE, liveTxs: d.liveTxs ?? [], brakeLog: d.brakeLog ?? [] };
+  return { ...d, live: { ...DEFAULT_LIVE, ...d.live }, liveTxs: d.liveTxs ?? [], brakeLog: d.brakeLog ?? [] };
 }
 
 export type ImportResult = { ok: true; data: Durable } | { ok: false; error: string };

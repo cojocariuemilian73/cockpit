@@ -8,8 +8,8 @@ const SHORT: Record<string, string> = { wallet: "Wallet", network: "Rețea", pro
 const TX_STATE: Record<LiveTx["status"], string> = { queued: "în coadă", sent: "trimisă", unknown: "fără răspuns" };
 
 /** Starea modului LIVE, mereu vizibilă când contează: ce e conectat, Kill-Switch, plafoane, tranzacții în zbor. */
-export function LiveBar({ cap, cfg, txs, walletUsd, connected, absent, onConnect, onDisconnect, onKill, onConfig, onDismiss }: {
-  cap: Capability; cfg: LiveConfig; txs: LiveTx[]; walletUsd?: number; connected: boolean; absent: boolean;
+export function LiveBar({ cap, cfg, txs, walletUsd, connected, absent, onMev, onConnect, onDisconnect, onKill, onConfig, onDismiss }: {
+  cap: Capability; cfg: LiveConfig; txs: LiveTx[]; walletUsd?: number; connected: boolean; absent: boolean; onMev: (on: boolean) => void;
   onConnect: () => void; onDisconnect: () => void; onKill: (on: boolean) => void;
   onConfig: (p: Partial<Omit<LiveConfig, "killSwitch">>) => void; onDismiss: (id: string) => void;
 }) {
@@ -39,6 +39,7 @@ export function LiveBar({ cap, cfg, txs, walletUsd, connected, absent, onConnect
         <div className="quick">
           <label>Max buy $ <input className="in num xs wide" type="number" min={0} step={5} value={cfg.maxBuyUsd} onChange={(e) => num(e.target.value, (n) => onConfig({ maxBuyUsd: n }))} aria-label="Plafon LIVE pe cumpărare, în dolari" /></label>
           <label>Slip max <input className="in num xs" type="number" min={0} step={0.5} value={cfg.maxSlippageBps / 100} onChange={(e) => num(e.target.value, (n) => onConfig({ maxSlippageBps: Math.round(n * 100) }))} aria-label="Alunecare maximă LIVE, procent" />%</label>
+          <button role="switch" aria-checked={cfg.mevProtect} className="tgl" onClick={() => onMev(!cfg.mevProtect)} title="Cere providerului trimitere protejată (bundle Jito / RPC privat) împotriva sandwich-ului"><i aria-hidden /> MEV</button>
           <label>Prio max <input className="in num xs wide" type="number" min={0} step={0.001} value={cfg.maxPriorityFeeSol} onChange={(e) => num(e.target.value, (n) => onConfig({ maxPriorityFeeSol: n }))} aria-label="Taxă de prioritate maximă LIVE, în SOL" /></label>
         </div>
       </details>

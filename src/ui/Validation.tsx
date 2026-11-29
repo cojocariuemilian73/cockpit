@@ -53,18 +53,22 @@ function Edge({ s, status, left }: { s: EdgeStats; status: EdgeStatus; left: num
 }
 
 /** Validarea pe hârtie + jurnalul pe setup + scenariile de stres (doar DEMO). */
-export function Validation({ trades, brakeLog, bankrollUsd, mode, onStress }: { trades: Trade[]; brakeLog: BrakeEvent[]; bankrollUsd: number; mode: Mode; onStress: (k: StressScenario) => void }) {
+export function Validation({ trades, brakeLog, bankrollUsd, mode, pro, onStress }: { trades: Trade[]; brakeLog: BrakeEvent[]; bankrollUsd: number; mode: Mode; pro: boolean; onStress: (k: StressScenario) => void }) {
   const r = edgeReport(trades);
   const rows = setupJournal(trades, brakeLog, bankrollUsd);
   const imp = brakeImpact(trades);
   return (
     <div className="validation">
       <Edge s={r.stats} status={r.status} left={r.left} />
+      {!pro && <p className="why">Regula: abia după {EDGE_MIN_CASES} de cazuri pe hârtie știi ceva. Scoatem cele mai bune {DROP_TOP} câștiguri pentru că norocul vine des în câteva trade-uri mari; dacă media rămâne pozitivă și fără ele, ai un avantaj, nu doar noroc.</p>}
+      {r.leak && <p className="leak">Unde se strică media: <b>{r.leak.label}</b> · <span className="num neg">{usd(r.leak.totalUsd)}</span> din {r.leak.n} cazuri.</p>}
       <table className="grid edge-split">
         <thead><tr><th>defalcare</th><th className="r">cazuri</th><th className="r">câștigate</th><th className="r">medie</th><th className="r">fără top {DROP_TOP}</th></tr></thead>
         <tbody>
           {r.bySetup.map((g) => <Row key={g.key} g={g} />)}
           {r.byBrake.map((g) => <Row key={g.key} g={g} />)}
+          {r.byExit.length > 0 && <tr className="split-head"><td colSpan={5}>după ieșire</td></tr>}
+          {r.byExit.map((g) => <Row key={g.key} g={g} />)}
         </tbody>
       </table>
       <div className="stress" aria-label="Scenarii de stres DEMO">

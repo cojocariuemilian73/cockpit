@@ -6,7 +6,7 @@ import type { Chain, ExitReason, LiveConfig, LiveTx, Settlement, Trade, WalletIn
 import { fmtUsd } from "./rules";
 import { DUST } from "../execution/executor";
 
-export const DEFAULT_LIVE: LiveConfig = { maxBuyUsd: 25, maxSlippageBps: 300, maxPriorityFeeSol: 0.005, killSwitch: false };
+export const DEFAULT_LIVE: LiveConfig = { maxBuyUsd: 25, maxSlippageBps: 300, maxPriorityFeeSol: 0.005, killSwitch: false, mevProtect: true };
 /** o tranzacție trimisă fără răspuns atâta timp devine „necunoscută”: se verifică în wallet, nu se retrimite */
 export const TX_TIMEOUT_MS = 90_000;
 export const MAX_LIVE_TXS = 50;

@@ -168,6 +168,10 @@ export interface Settings {
   notifications: boolean;
   /** ordinele limită expiră după atâtea minute */
   orderTtlMin: number;
+  /** Ghidat (implicit) sau Pro: schimbă prezentarea și viteza, nu regulile */
+  uiMode?: "ghidat" | "pro";
+  /** presete de sumă fixe în moneda nativă (implicit) sau în % din capital */
+  sizeMode?: "fix" | "pct";
 }
 
 export type Mode = "demo" | "live";
@@ -184,6 +188,8 @@ export interface LiveConfig {
   maxPriorityFeeSol: number;
   /** oprit = nicio cumpărare LIVE; vânzările rămân posibile */
   killSwitch: boolean;
+  /** cere providerului trimiterea protejată (bundle Jito / RPC privat) împotriva sandwich-ului */
+  mevProtect: boolean;
 }
 
 /** Starea wallet-ului, citită din extensie (doar adresa publică) și din RPC (balanța). Nu se salvează. */

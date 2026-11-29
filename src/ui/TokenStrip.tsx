@@ -31,9 +31,12 @@ function Badge({ ok, label, title }: { ok: boolean | undefined; label: string | 
   return <span className={`sbadge sbadge-${cls}`} title={title ?? (ok === undefined ? UNAVAILABLE : undefined)}>{text}</span>;
 }
 
+const pctOr = (v?: number) => (v === undefined || !Number.isFinite(v) ? NA : `${v >= 0 ? "+" : "−"}${Math.abs(v).toLocaleString("ro-RO", { maximumFractionDigits: 1 })}%`);
+const chg = (v?: number) => (v === undefined || !Number.isFinite(v) ? "dim" : v >= 0 ? "pos" : "neg");
+
 const money = (v?: number) => (v === undefined ? NA : fmtMetric("liquidityUsd", v).replace(" ", ""));
 
-export function TokenStrip({ token, starred, onStar }: { token: Token; starred: boolean; onStar: () => void }) {
+export function TokenStrip({ token, pro = false, starred, onStar }: { token: Token; pro?: boolean; starred: boolean; onStar: () => void }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -64,6 +67,11 @@ export function TokenStrip({ token, starred, onStar }: { token: Token; starred: 
         <div><dt>Liq</dt><dd className="num">{money(token.metrics.liquidityUsd)}</dd></div>
         <div><dt>Vol 1h</dt><dd className="num">{money(token.volume1hUsd)}</dd></div>
         <div><dt>Holderi</dt><dd className="num">{token.metrics.holders?.toLocaleString("ro-RO") ?? NA}</dd></div>
+        {pro && <>
+          <div><dt>Δ5m</dt><dd className={`num ${chg(token.change5mPct)}`}>{pctOr(token.change5mPct)}</dd></div>
+          <div><dt>Δ1h</dt><dd className={`num ${chg(token.change1hPct)}`}>{pctOr(token.change1hPct)}</dd></div>
+          <div title="Cumpărări / vânzări în ultimele 5 minute"><dt>Tx 5m</dt><dd className="num">{token.txns5m ? `${token.txns5m.buys}/${token.txns5m.sells}` : NA}</dd></div>
+        </>}
       </dl>
       <div className="strip-badges">
         <Badge ok={token.flags.mintRenounced} label={["Mint off", "Mint ON", "Mint N/A"]} />

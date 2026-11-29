@@ -13,6 +13,7 @@ src/
     tilt.ts          consecutiveLosses · entriesInWindow (Burst Cadence) · antiTilt
     labels.ts        etichetele unice: N/A · Date indisponibile · Demo · Fallback local
     live.ts          LIVE pur: liveCapability · liveBuyIssues (gardieni) · reconcile · expireTxs · DEFAULT_LIVE
+    guide.ts         Ghidat / Pro: guideSteps, plainWhy (o propoziție simplă pe cauză), amountPresets (fix sau % din capital), holdMs, presetări vizibile
     validation.ts    edgeReport: ≥ 50 de cazuri DEMO, media fără cele mai bune 3 câștiguri, defalcare pe setup și frână
     journal.ts       setupJournal (spike/normal × mărime × frână, cu deciziile oprite) · brakeImpact
     signals.ts       contractVerdict · traction (5m) · xSignal · filterTokens · filterTweets · lessons
@@ -84,7 +85,26 @@ Regula din Decizii e calculată de `edgeReport` și arătată în tab-ul **Valid
   - „Eșantion insuficient”, sub 50 de cazuri, oricât de bună ar fi media;
   - „Trece”, când media fără top 3 e > 0;
   - „Nu trece”, altfel.
-- Defalcarea arată aceleași cifre pe spike / tracțiune normală și pe execuție normală / confirmat peste frână.
+- Defalcarea arată aceleași cifre pe spike / tracțiune normală, pe execuție normală / confirmat peste frână și **după ieșire** (`exitKind`: 2x Auto-Breakeven, take profit, stop loss, stop la intrare / trailing, timp, manual).
+- „Unde se strică media”: grupul cu rezultatul total cel mai negativ, cu ≥ 3 cazuri. Stop loss-ul nu intră aici, pentru că pierde prin definiție.
+
+## Ghidat și Pro
+
+Comutatorul este lângă BUY / SELL (`settings.uiMode`, implicit Ghidat). Schimbă prezentarea și viteza, nu regulile: `assessBuy` dă aceeași decizie în ambele moduri.
+
+- **Ghidat**:
+  - pașii intrării (Contract, Lichiditate, Mărime, Teză, Frână) și o propoziție simplă despre ce oprește intrarea (`plainWhy`);
+  - doar presetările Normal și Safe, doar ordine la piață;
+  - sumele peste plafon nu se pot alege;
+  - apăsare de 1,2 s.
+- **Pro**:
+  - Turbo și Advanced, ordine limită;
+  - presete de sumă fixe sau în % din capital (0,5 / 1 / 2 / 5%);
+  - date dense în bandă (Δ5m, Δ1h, Tx 5m);
+  - Sell 25% / 50% / 100% pe fiecare poziție, cu planul de ieșire pe rând (2x / TP / SL-TR: activ / executat / oprit);
+  - apăsare de 0,6 s.
+- Trecerea în Ghidat readuce Normal dacă era Turbo sau Advanced și trece ordinul limită la piață. Balanța, pozițiile, jurnalul și validarea nu se ating.
+- Protecția MEV (`live.mevProtect`, implicit pornită) pleacă în fiecare `SwapRequest`. O aplică providerul, când există.
 
 ## Stres DEMO
 
@@ -135,4 +155,4 @@ La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă exi
 - Bundle la lansare: fără sursă gratuită (apare ca N/A). Istoricul dev-ului vine doar când RugCheck îl are.
 - Numerarul DEMO e ținut în $; afișarea în SOL urmează prețul SOL (10 SOL exact la pornire și la Reset).
 
-Pornire: `npm run dev` (port 5190) · teste: `npm test` (101) · publicare: `npm run deploy`.
+Pornire: `npm run dev` (port 5190) · teste: `npm test` (116) · publicare: `npm run deploy`.

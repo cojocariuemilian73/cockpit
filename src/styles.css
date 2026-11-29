@@ -338,7 +338,7 @@ table.grid td.actions { display: flex; gap: 4px; justify-content: flex-end; alig
 
 /* ---------- Dreapta: swap + frână ---------- */
 .swap { flex: 0 1 auto; max-height: 64%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-bottom: 1px solid var(--line); }
-.side-switch { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 2px; gap: 2px; flex: none; }
+.side-switch { display: grid; grid-template-columns: 1fr 1fr auto; background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 2px; gap: 2px; flex: none; }
 .side-switch button { height: 28px; border-radius: 4px; font-weight: 600; font-size: 12.5px; letter-spacing: 0.06em; color: var(--text-3); transition: background 120ms, color 120ms; }
 .side-switch .buy[aria-checked="true"] { background: var(--pass); color: var(--ink); }
 .side-switch .sell[aria-checked="true"] { background: var(--fail); color: var(--ink); }
@@ -643,7 +643,11 @@ table.grid td.actions { display: flex; gap: 4px; justify-content: flex-end; alig
 .leg-oprit b { color: var(--text-3); }
 .journal td:first-child { white-space: nowrap; }
 /* în LIVE, panoul de execuție primește mai mult loc: butonul rămâne vizibil */
-@media (min-width: 961px) { .swap:has(.livebar) { max-height: 80%; } }
+@media (min-width: 961px) {
+  /* Ghidat (pași + explicație) și LIVE (bara de stare) au nevoie de mai mult loc: butonul rămâne vizibil */
+  .swap:has(.steps) { max-height: 72%; }
+  .swap:has(.livebar) { max-height: 82%; }
+}
 
 /* ---------- Validare: regula ≥ 50 de cazuri, stres DEMO ---------- */
 .validation { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; }
@@ -671,3 +675,21 @@ table.grid td.actions { display: flex; gap: 4px; justify-content: flex-end; alig
   .validation { padding: 8px 6px; }
   .validation .grid th, .validation .grid td { padding-left: 4px; padding-right: 4px; font-size: 11px; }
 }
+
+/* ---------- Ghidat / Pro ---------- */
+.side-switch .mode-tgl { padding: 0 9px; font-size: 11px; letter-spacing: 0.02em; color: var(--text-2); border-left: 1px solid var(--line-2); border-radius: 0 4px 4px 0; }
+.side-switch .mode-tgl[aria-checked="true"] { color: var(--focus); }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 2px; flex-wrap: wrap; font-size: 10.5px; min-width: 0; }
+.steps li { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 5px 0 3px; border-radius: 3px; border: 1px solid var(--line); color: var(--text-3); }
+.steps li .num { display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--panel-3); font-size: 9.5px; color: var(--text-2); }
+.steps li.ok { color: var(--text-2); border-color: rgba(79, 209, 139, 0.35); }
+.steps li.ok .num { background: var(--pass); color: var(--ink); }
+.why { margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--text-3); }
+.leak { margin: 0; font-size: 12px; color: var(--text-2); }
+.amt-mode { flex: 0 0 auto; min-width: 34px; color: var(--focus); }
+.legs-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; }
+.legs-inline .leg-activ { color: var(--pass); }
+.legs-inline .leg-executat { color: var(--focus); }
+.legs-inline .leg-oprit { color: var(--text-3); text-decoration: line-through; }
+.edge-split .split-head td { padding-top: 8px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
+.amts:has(.amt-mode) { grid-template-columns: repeat(4, 1fr) auto; }

@@ -3,6 +3,7 @@ import { X, Radar as RadarIcon, CandlestickChart, ArrowLeftRight } from "lucide-
 import { useCockpit, dayKey, durableOf, dataStatus, equityUsd, liveContext, selectBuy, selected, NATIVE_PRESETS } from "./store/cockpit";
 import { connectWallet, disconnectWallet } from "./execution/wallet";
 import { LiveBar } from "./ui/LiveBar";
+import { amountPresets, sizeModeOf, uiModeOf } from "./domain/guide";
 import { evaluateSession } from "./domain/rules";
 import { antiTilt } from "./domain/tilt";
 import { exportDurable } from "./domain/schema";
@@ -84,13 +85,21 @@ export default function App() {
 
   const chainRef = useRef(tokenChain);
   chainRef.current = tokenChain;
+  const sRef = useRef(s);
+  sRef.current = s;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.closest("input, textarea, select, [contenteditable]") || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === "/") { e.preventDefault(); searchRef.current?.focus(); }
-      else if (k >= "1" && k <= "4" && k.length === 1) dispatch({ type: "draft", patch: { side: "buy", amount: String(NATIVE_PRESETS[chainRef.current][Number(k) - 1]) } });
+      else if (k >= "1" && k <= "4" && k.length === 1) {
+        const r = sRef.current;
+        const c = chainRef.current;
+        const list = amountPresets(uiModeOf(r.settings) === "pro" ? sizeModeOf(r.settings) : "fix", NATIVE_PRESETS[c], r.bankrollUsd, r.natives[c]);
+        const a = list[Number(k) - 1];
+        if (a && parseFloat(a.amount) > 0) dispatch({ type: "draft", patch: { side: "buy", amount: a.amount } });
+      }
       else if (k === "r") toggleDrawer("reguli");
       else if (k === "p") toggleDrawer("portofel");
       else if (k === "s") toggleDrawer("setari");
@@ -131,7 +140,7 @@ export default function App() {
       <main className="col col-center">
         {token ? (
           <>
-            <Boundary name="Banda tokenului"><TokenStrip token={token} starred={s.watchlist.includes(token.id)} onStar={() => dispatch({ type: "star", token })} /></Boundary>
+            <Boundary name="Banda tokenului"><TokenStrip token={token} pro={uiModeOf(s.settings) === "pro"} starred={s.watchlist.includes(token.id)} onStar={() => dispatch({ type: "star", token })} /></Boundary>
             <Boundary name="Cele trei răspunsuri"><Answers token={token} checks={buy.checks} risk={buy.risk} tweets={caFeed.rows} now={s.now} /></Boundary>
             <div className="chart-wrap">
               <Boundary name="Graficul"><Chart token={token} trades={s.trades} orders={s.orders} outageUntil={s.eph.outageUntil} /></Boundary>
@@ -143,7 +152,7 @@ export default function App() {
           </>
         ) : <p className="empty center">Caută un token (tasta /) sau alege unul din radar.</p>}
         <Boundary name="Pozițiile" className="bottom">
-          <BottomPanel token={token} tokens={s.tokens} trades={s.trades} orders={s.orders} alerts={s.alerts} brakeHits={s.brakeHits} brakeLog={s.brakeLog} bankrollUsd={s.bankrollUsd} liveTxs={s.liveTxs} mode={s.mode} onStress={(scenario) => dispatch({ type: "stress", scenario })} now={s.now}
+          <BottomPanel token={token} tokens={s.tokens} trades={s.trades} orders={s.orders} alerts={s.alerts} brakeHits={s.brakeHits} brakeLog={s.brakeLog} bankrollUsd={s.bankrollUsd} liveTxs={s.liveTxs} mode={s.mode} pro={uiModeOf(s.settings) === "pro"} onStress={(scenario) => dispatch({ type: "stress", scenario })} now={s.now}
             sellConfirm={s.eph.sellConfirm}
             onSell={(id, pct, confirmed) => dispatch({ type: "sell", tradeId: id, pct, confirmed })}
             onCancelSell={() => dispatch({ type: "cancelSell" })}
@@ -171,12 +180,13 @@ export default function App() {
                 onSell={(pct, confirmed) => dispatch({ type: "sellToken", tokenId: token.id, pct, confirmed })}
                 onCancelSell={() => dispatch({ type: "cancelSell" })} onRules={() => setDrawer("reguli")}
                 onMode={(mode) => dispatch({ type: "mode", mode })} onConnect={connect} liveReady={live.cap.ready}
+                bankrollUsd={s.bankrollUsd} onUiMode={(m) => dispatch({ type: "uiMode", mode: m })}
                 liveBar={showLive && (
                   <Boundary name="Starea LIVE">
                     <LiveBar cap={live.cap} cfg={s.live} txs={s.liveTxs} walletUsd={live.walletUsd} connected={s.wallet.status === "connected"} absent={s.wallet.status === "absent"}
                       onConnect={connect} onDisconnect={() => disconnectWallet().then((info) => dispatch({ type: "wallet", info }))}
                       onKill={(on) => dispatch({ type: "killSwitch", on })} onConfig={(patch) => dispatch({ type: "liveConfig", patch })}
-                      onDismiss={(id) => dispatch({ type: "txDismiss", id })} />
+                      onDismiss={(id) => dispatch({ type: "txDismiss", id })} onMev={(on) => dispatch({ type: "liveMev", on })} />
                   </Boundary>
                 )}
                 detailsOpen={details} onDetails={setDetails} />

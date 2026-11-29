@@ -14,6 +14,7 @@ import { seeded } from "../domain/rng";
 import { applyExitPlan, nextExitLeg, positionValue, quoteBuy, sellPart, withPeak } from "../execution/executor";
 import { DEFAULT_LIVE, MAX_LIVE_TXS, TX_TIMEOUT_MS, expireTxs, liveCapability, reconcile, type LiveContext, type Provider } from "../domain/live";
 import { MAX_BRAKE_LOG } from "../domain/journal";
+import { GUIDED_PRESETS, uiModeOf, type UiMode } from "../domain/guide";
 import { marketData, security, stepDemo } from "../data/market";
 import type { LivePatch } from "../data/live";
 import { executionPort, swapRequest } from "../execution/port";
@@ -123,6 +124,8 @@ export type Action =
   | { type: "undoReset" }
   | { type: "import"; text: string }
   | { type: "stress"; scenario: StressScenario }
+  | { type: "uiMode"; mode: UiMode }
+  | { type: "liveMev"; on: boolean }
   | { type: "wallet"; info: WalletInfo }
   | { type: "provider"; provider: Provider }
   | { type: "liveConfig"; patch: Partial<Omit<LiveConfig, "killSwitch">> }
@@ -652,6 +655,17 @@ function step(s: State, a: Action): State {
     }
     case "stress":
       return stress(s, a.scenario, id);
+    case "uiMode": {
+      if (uiModeOf(s.settings) === a.mode) return s;
+      // Ghidat păstrează doar presetările prudente și ordinul la piață; pozițiile, jurnalul și validarea rămân neatinse
+      const guided = a.mode === "ghidat";
+      const unsafe = guided && !GUIDED_PRESETS.includes(s.settings.preset);
+      const settings = { ...s.settings, uiMode: a.mode, ...(unsafe ? { preset: "normal" as const, slippageBps: PRESETS.normal.slippageBps, priorityFeeSol: PRESETS.normal.priorityFeeSol } : {}) };
+      const draft = guided && s.draft.orderType === "limit" ? { ...s.draft, orderType: "market" as const, limitPrice: "" } : s.draft;
+      return { ...s, settings, draft, eph: draft !== s.draft ? { ...s.eph, confirm: null } : s.eph };
+    }
+    case "liveMev":
+      return { ...s, live: { ...s.live, mevProtect: a.on } };
     case "wallet":
       return { ...s, wallet: a.info };
     case "provider":
@@ -788,7 +802,7 @@ export function useCockpit() {
       if (tx.status !== "queued" || sent.current.has(tx.id)) continue;
       sent.current.add(tx.id);
       const chain = s.tokens.find((t) => t.id === tx.tokenId)?.chain ?? s.chain;
-      const req = swapRequest(tx, s.trades, chain, s.settings.slippageBps, s.settings.priorityFeeSol);
+      const req = swapRequest(tx, s.trades, chain, s.settings.slippageBps, s.settings.priorityFeeSol, s.live.mevProtect);
       if (!executionPort.configured || !req) {
         dispatch({ type: "txSettled", id: tx.id, result: { ok: false, error: req ? "execuția LIVE nu e configurată" : "poziția nu mai există" } });
         continue;
