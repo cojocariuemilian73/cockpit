@@ -40,7 +40,7 @@ function LocalChart({ points, marks, refs }: { points: Pt[]; marks: Mark[]; refs
 
 /** Grafic cu lumânări. Avg Entry, TP, stopul și ordinele vin din pozițiile tale; markerele C / V / 2x din istoric.
  *  La rate-limit sau dacă biblioteca lipsește, seria nu dispare: rămâne un fallback local, cu Reîncearcă. */
-export function Chart({ token, trades, orders }: { token: Token; trades: Trade[]; orders: LimitOrder[] }) {
+export function Chart({ token, trades, orders, outageUntil = 0 }: { token: Token; trades: Trade[]; orders: LimitOrder[]; outageUntil?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const series = useRef<ISeriesApi<"Candlestick">>();
   const lines = useRef<IPriceLine[]>([]);
@@ -113,7 +113,7 @@ export function Chart({ token, trades, orders }: { token: Token; trades: Trade[]
     load();
     const id = window.setInterval(load, 60_000);
     return () => { stop = true; window.clearInterval(id); };
-  }, [token.id, tf, retry]);
+  }, [token.id, tf, retry, outageUntil]);
 
   useEffect(() => {
     const s = series.current;

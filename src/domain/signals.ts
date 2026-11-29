@@ -99,7 +99,7 @@ export interface Lessons {
 }
 
 export function lessons(trades: Trade[], priceOf: (tokenId: string) => number | undefined, brakeHits: number): Lessons {
-  const closed = trades.filter((t) => t.closedAt !== undefined);
+  const closed = trades.filter((t) => t.closedAt !== undefined && !t.stress);
   const open = trades.filter((t) => t.closedAt === undefined);
   const bucket = (m: Trade["entryMove"]): Bucket => {
     const xs = closed.filter((t) => t.entryMove === m);

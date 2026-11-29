@@ -13,6 +13,7 @@ src/
     tilt.ts          consecutiveLosses · entriesInWindow (Burst Cadence) · antiTilt
     labels.ts        etichetele unice: N/A · Date indisponibile · Demo · Fallback local
     live.ts          LIVE pur: liveCapability · liveBuyIssues (gardieni) · reconcile · expireTxs · DEFAULT_LIVE
+    validation.ts    edgeReport: ≥ 50 de cazuri DEMO, media fără cele mai bune 3 câștiguri, defalcare pe setup și frână
     journal.ts       setupJournal (spike/normal × mărime × frână, cu deciziile oprite) · brakeImpact
     signals.ts       contractVerdict · traction (5m) · xSignal · filterTokens · filterTweets · lessons
     invariants.ts    badValues (NaN / Infinity / null) · checkInvariants (balanță ≥ 0, cantități, registrul numerarului)
@@ -26,6 +27,7 @@ src/
     port.ts          ExecutionPort (contractul providerului) · unconfiguredPort (activ) · swapRequest
     wallet.ts        wallet Solana din browser: doar adresa publică + balanța din RPC; nicio semnătură
   data/            marginile: rețea
+    faults.ts        pana simulată (stres DEMO): lumânările și tranzacțiile răspund cu 429 până la outageUntil
     http.ts          getJson cu timeout · cache cu TTL și mărime limitată · deduplicarea cererilor în zbor · pauză după 429
     adapters.ts      contractele MarketDataAdapter · SecurityAdapter · SocialFeedAdapter
     market.ts        marketData (DexScreener + GeckoTerminal + demo) · security (GeckoTerminal + RugCheck + insideri)
@@ -72,6 +74,27 @@ src/
 
 Fiecare decizie oprită sau ajustată de frână intră în `brakeLog` (blocat / oprit / renunțat / confirmat, limitat la 200). `setupJournal` grupează trade-urile și deciziile după mișcare (spike / normală), mărime față de capital (mică < 1%, medie < 3%, mare) și frână. Pentru fiecare grup arată câștigate, media %, rezultatul și câte au fost oprite. `brakeImpact` compară rezultatul trade-urilor făcute peste frână cu al celor fără frână. Tabelul e în „Istoric & Lecții”.
 
+## Validarea pe hârtie
+
+Regula din Decizii e calculată de `edgeReport` și arătată în tab-ul **Validare**:
+- Contează doar cazurile DEMO închise, cu rezultat finit. Nu contează cele LIVE, cele injectate de stres (`stress: true`) și nici trade-urile cu mărime 0.
+- Bara arată cazurile până la pragul de 50.
+- „Fără top 3” scoate cele mai bune 3 câștiguri (sau câte există) și face media pe ce rămâne, în $ și în %. Sub 4 cazuri, media e N/A.
+- Verdictul are trei stări:
+  - „Eșantion insuficient”, sub 50 de cazuri, oricât de bună ar fi media;
+  - „Trece”, când media fără top 3 e > 0;
+  - „Nu trece”, altfel.
+- Defalcarea arată aceleași cifre pe spike / tracțiune normală și pe execuție normală / confirmat peste frână.
+
+## Stres DEMO
+
+Acțiunea `stress` funcționează doar în DEMO; în LIVE nu face nimic, iar butoanele nu apar. Toate scenariile sunt deterministe:
+- **Serie de pierderi**: `tiltLosses` trade-uri închise pe −25%, marcate `stress`. Trec prin registrul numerarului; pornesc Anti-Tilt și, cu regulile de sesiune active, cooldown-ul. Vânzarea rămâne liberă.
+- **Revenire**: un câștig de +40%; seria de pierderi revine la 0.
+- **Pump ×2,2 / Dump −40%**: mută prețul tokenului demo ales, apoi motorul decide singur (2x Auto-Breakeven, TP, stop). Fără o poziție deschisă, nu se mișcă nimic.
+- **Date lipsă / 429**: scoate lichiditatea, holderii și autoritățile tokenului (frâna cere confirmare pe N/A), marchează sursa ca picată și pornește o pană de 60 s pe lumânări și tranzacții. Graficul rămâne pe „Fallback local”, fără mesaj peste serie.
+- **Restabilește**: readuce datele tokenului și oprește pana.
+
 ## Execuția în doi pași
 
 1. Ținut apăsat → `buy { nonce, tokenId, snapshotPrice }`. Același nonce de două ori e ignorat. Tokenul schimbat înseamnă că nu se execută nimic.
@@ -112,4 +135,4 @@ La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă exi
 - Bundle la lansare: fără sursă gratuită (apare ca N/A). Istoricul dev-ului vine doar când RugCheck îl are.
 - Numerarul DEMO e ținut în $; afișarea în SOL urmează prețul SOL (10 SOL exact la pornire și la Reset).
 
-Pornire: `npm run dev` (port 5190) · teste: `npm test` (88) · publicare: `npm run deploy`.
+Pornire: `npm run dev` (port 5190) · teste: `npm test` (101) · publicare: `npm run deploy`.

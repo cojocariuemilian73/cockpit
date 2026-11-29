@@ -644,3 +644,30 @@ table.grid td.actions { display: flex; gap: 4px; justify-content: flex-end; alig
 .journal td:first-child { white-space: nowrap; }
 /* în LIVE, panoul de execuție primește mai mult loc: butonul rămâne vizibil */
 @media (min-width: 961px) { .swap:has(.livebar) { max-height: 80%; } }
+
+/* ---------- Validare: regula ≥ 50 de cazuri, stres DEMO ---------- */
+.validation { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; }
+.edge { display: grid; grid-template-columns: minmax(150px, 220px) auto 1fr; align-items: center; gap: 6px 22px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel-2); }
+.edge-cases { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; font-size: 11.5px; }
+.edge-cases b { font-size: 13px; }
+.edge-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.edge-bar i { display: block; height: 100%; background: var(--text-3); }
+.edge-ok .edge-bar i { background: var(--pass); }
+.edge-bad .edge-bar i { background: var(--fail); }
+.edge-stats { margin: 0; display: flex; gap: 22px; }
+.edge-stats div { display: flex; flex-direction: column; gap: 1px; font-size: 11.5px; }
+.edge-stats dt { color: var(--text-3); }
+.edge-stats dd { margin: 0; font-size: 13px; }
+.edge-verdict { margin: 0; font-size: 12px; min-width: 0; }
+.edge-ok .edge-verdict b { color: var(--pass); }
+.edge-bad .edge-verdict b { color: var(--fail); }
+.edge-wait .edge-verdict b { color: var(--warn); }
+.stress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.stress-head { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); margin-right: 4px; }
+.stress .tag-demo { margin-left: 0; }
+@media (max-width: 1500px) { .edge { grid-template-columns: minmax(140px, 200px) 1fr; } .edge-verdict { grid-column: 1 / -1; } }
+@media (max-width: 960px) {
+  .edge { grid-template-columns: 1fr; }
+  .validation { padding: 8px 6px; }
+  .validation .grid th, .validation .grid td { padding-left: 4px; padding-right: 4px; font-size: 11px; }
+}

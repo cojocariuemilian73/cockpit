@@ -17,6 +17,7 @@ import { MAX_BRAKE_LOG } from "../domain/journal";
 import { marketData, security, stepDemo } from "../data/market";
 import type { LivePatch } from "../data/live";
 import { executionPort, swapRequest } from "../execution/port";
+import { setOutage } from "../data/faults";
 import { connectWallet, solBalance } from "../execution/wallet";
 
 export interface Draft {
@@ -57,7 +58,16 @@ export interface Ephemeral {
   undo: Durable | null;
   /** ultimul declanșator de cumpărare procesat: un al doilea cu același nonce e ignorat */
   lastNonce: string | null;
+  /** stres DEMO: până când sursele de lumânări și tranzacții răspund ca la un rate-limit */
+  outageUntil: number;
+  /** stres DEMO: datele tokenului dinaintea scenariului „date lipsă”, pentru restabilire */
+  naBackup: { id: string; metrics: Token["metrics"]; flags: Token["flags"]; updatedAt: number } | null;
 }
+
+export type StressScenario = "lossStreak" | "recovery" | "pump" | "dump" | "missingData" | "restoreData";
+
+/** Pana simulată de date ține atât. */
+export const OUTAGE_MS = 60_000;
 
 export interface State extends Durable {
   /** wallet și provider: stare de rulare, nu se salvează */
@@ -112,6 +122,7 @@ export type Action =
   | { type: "resetDemo" }
   | { type: "undoReset" }
   | { type: "import"; text: string }
+  | { type: "stress"; scenario: StressScenario }
   | { type: "wallet"; info: WalletInfo }
   | { type: "provider"; provider: Provider }
   | { type: "liveConfig"; patch: Partial<Omit<LiveConfig, "killSwitch">> }
@@ -151,7 +162,7 @@ export function durableOf(s: State): Durable {
   return out as unknown as Durable;
 }
 
-const freshEph = (undo: Durable | null = null): Ephemeral => ({ confirm: null, sellConfirm: null, radarFilters: [], xQuery: "", undo, lastNonce: null });
+const freshEph = (undo: Durable | null = null): Ephemeral => ({ confirm: null, sellConfirm: null, radarFilters: [], xQuery: "", undo, lastNonce: null, outageUntil: 0, naBackup: null });
 const freshDraft = (d: Draft): Draft => ({ ...d, thesis: "", limitPrice: "" });
 
 /** id-uri deterministe: `seq` crește cu fiecare acțiune care schimbă starea. */
@@ -367,6 +378,65 @@ function queueSell(s: State, id: (p: string) => string, t: Trade, pct: number, r
   return { ...s, liveTxs: [...s.liveTxs, tx] };
 }
 
+/** Un trade închis, injectat de stres: trece prin registrul numerarului ca orice trade, dar e marcat `stress`. */
+function stressTrade(s: State, id: string, token: Token, sizeUsd: number, pnlPct: number, closedAt: number): Trade {
+  const exec = execCfg(s, token.chain);
+  const price = token.priceUsd > 0 ? token.priceUsd : 1;
+  const qty = sizeUsd / price;
+  const realized = Math.max(0, sizeUsd * (1 + pnlPct / 100));
+  return {
+    id, day: dayKey(s.now), tokenId: token.id, symbol: token.symbol, ca: token.ca, sizeUsd, feeUsd: 0, entryPrice: price, qty, remainingQty: 0,
+    realizedUsd: realized, tpPct: 80, slPct: 20, partialPct: 50, maxHoldMin: 240, tpHit: pnlPct > 0, trailPct: 0, peakPrice: price, exec,
+    openedAt: closedAt - 60_000, closedAt, exitPrice: price * (1 + pnlPct / 100), exitReason: pnlPct < 0 ? "sl" : "tp", pnlUsd: realized - sizeUsd,
+    thesis: { text: "scenariu de stres DEMO", tag: "altceva" }, checksAtEntry: [], acceptedWarnings: false, mode: "paper",
+    auto2x: false, entryMove: "normal", brakeReasons: [], stress: true,
+  };
+}
+
+/** Scenariile de stres: doar în DEMO, deterministe, cu un toast care spune ce ar trebui să vezi. */
+function stress(s: State, scenario: StressScenario, id: (p: string) => string): State {
+  if (s.mode !== "demo") return s;
+  const token = selected(s);
+  const say = (st: State, text: string, tone: Toast["tone"] = "info") => ({ ...st, toasts: pushToast(st, id("n"), `Stres DEMO: ${text}`, tone) });
+  if (!token) return say(s, "alege un token întâi.", "warn");
+  const size = Math.min(s.cashUsd, Math.max(1, s.bankrollUsd * 0.01));
+  switch (scenario) {
+    case "lossStreak": {
+      const k = s.settings.tiltLosses;
+      if (s.cashUsd < size * k) return say(s, "numerar DEMO insuficient pentru scenariu.", "warn");
+      const losses = Array.from({ length: k }, (_, i) => stressTrade(s, id("s"), token, size, -25, s.now - (k - i) * 1000));
+      return say({ ...s, trades: [...s.trades, ...losses] }, `${k} pierderi la rând. Anti-Tilt și cooldown-ul trebuie să pornească; vânzarea rămâne liberă.`, "warn");
+    }
+    case "recovery": {
+      if (s.cashUsd < size) return say(s, "numerar DEMO insuficient pentru scenariu.", "warn");
+      return say({ ...s, trades: [...s.trades, stressTrade(s, id("s"), token, size, 40, s.now)] }, "un câștig după pierderi. Seria de pierderi revine la 0.", "good");
+    }
+    case "pump":
+    case "dump": {
+      if (token.source !== "mock") return say(s, "scenariile de preț merg doar pe tokenurile demo (prețul live le-ar suprascrie).", "warn");
+      if (!s.trades.some((t) => t.tokenId === token.id && t.closedAt === undefined && t.mode !== "live")) return say(s, `deschide întâi o poziție DEMO pe ${token.symbol}.`, "warn");
+      const f = scenario === "pump" ? 2.2 : 0.6;
+      const moved = { ...s, tokens: s.tokens.map((t) => (t.id === token.id ? { ...t, priceUsd: t.priceUsd * f, updatedAt: s.now } : t)) };
+      return say(settle(s, moved, id), scenario === "pump" ? `${token.symbol} ×2,2. 2x Auto-Breakeven și TP trebuie să vândă singure.` : `${token.symbol} −40%. Stopul trebuie să închidă poziția.`, scenario === "pump" ? "good" : "bad");
+    }
+    case "missingData": {
+      const stale = s.now - (s.settings.staleSec + 30) * 1000;
+      const keep = s.eph.naBackup?.id === token.id ? s.eph.naBackup : { id: token.id, metrics: token.metrics, flags: token.flags, updatedAt: token.updatedAt };
+      return say({
+        ...s,
+        tokens: s.tokens.map((t) => (t.id === token.id ? { ...t, metrics: { mcapUsd: t.metrics.mcapUsd, ageMin: t.metrics.ageMin }, flags: {}, updatedAt: stale } : t)),
+        feed: { ...s.feed, errAt: s.now },
+        eph: { ...s.eph, naBackup: keep, outageUntil: s.now + OUTAGE_MS },
+      }, `${token.symbol} fără lichiditate, holderi și autorități; lumânările răspund cu 429 timp de ${OUTAGE_MS / 1000} s. Frâna cere confirmare, graficul rămâne pe fallback local.`, "warn");
+    }
+    case "restoreData": {
+      const b = s.eph.naBackup;
+      const restored = b ? s.tokens.map((t) => (t.id === b.id ? { ...t, metrics: b.metrics, flags: b.flags, updatedAt: s.now } : t)) : s.tokens;
+      return say({ ...s, tokens: restored, feed: { ...s.feed, okAt: s.now }, eph: { ...s.eph, naBackup: null, outageUntil: 0 } }, "datele sunt restabilite.", "good");
+    }
+  }
+}
+
 /** O decizie oprită sau ajustată de frână intră în jurnal (limitat). */
 function logBrake(s: State, token: Token, sizeUsd: number, outcome: BrakeEvent["outcome"], fact: string): BrakeEvent[] {
   const move: BrakeEvent["move"] = (token.change5mPct ?? 0) >= s.settings.spikePct ? "spike" : "normal";
@@ -580,6 +650,8 @@ function step(s: State, a: Action): State {
       if (!u) return s;
       return { ...s, ...u, eph: freshEph(), draft: freshDraft(s.draft), toasts: pushToast({ ...s, toasts: [] }, id("n"), "Reset anulat: portofoliul e înapoi.", "good") };
     }
+    case "stress":
+      return stress(s, a.scenario, id);
     case "wallet":
       return { ...s, wallet: a.info };
     case "provider":
@@ -682,6 +754,10 @@ export function useCockpit() {
     security.enrich(t).then((patch) => !stop && dispatch({ type: "enrich", id: t.id, patch })).catch(() => undefined);
     return () => { stop = true; };
   }, [sel?.id]);
+
+  // stres DEMO: pana simulată ajunge la adaptorul de piață înainte de efectele copiilor (graficul cere imediat).
+  // Atribuirea e idempotentă, deci e sigură și în render.
+  setOutage(state.eph.outageUntil);
 
   // LIVE: providerul activ și wallet-ul (reconectare tăcută doar dacă site-ul e deja aprobat în wallet)
   useEffect(() => {

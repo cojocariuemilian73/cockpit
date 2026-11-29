@@ -134,7 +134,7 @@ export default function App() {
             <Boundary name="Banda tokenului"><TokenStrip token={token} starred={s.watchlist.includes(token.id)} onStar={() => dispatch({ type: "star", token })} /></Boundary>
             <Boundary name="Cele trei răspunsuri"><Answers token={token} checks={buy.checks} risk={buy.risk} tweets={caFeed.rows} now={s.now} /></Boundary>
             <div className="chart-wrap">
-              <Boundary name="Graficul"><Chart token={token} trades={s.trades} orders={s.orders} /></Boundary>
+              <Boundary name="Graficul"><Chart token={token} trades={s.trades} orders={s.orders} outageUntil={s.eph.outageUntil} /></Boundary>
               {tilt.active && (
                 <TiltBanner reasons={tilt.reasons} minLabel={`${NATIVE_PRESETS[tokenChain][0]} ${NATIVE[tokenChain].symbol}`}
                   onMin={() => dispatch({ type: "tilt", act: "minSize" })} onHide={() => dispatch({ type: "tilt", act: "hide" })} />
@@ -143,7 +143,7 @@ export default function App() {
           </>
         ) : <p className="empty center">Caută un token (tasta /) sau alege unul din radar.</p>}
         <Boundary name="Pozițiile" className="bottom">
-          <BottomPanel token={token} tokens={s.tokens} trades={s.trades} orders={s.orders} alerts={s.alerts} brakeHits={s.brakeHits} brakeLog={s.brakeLog} bankrollUsd={s.bankrollUsd} liveTxs={s.liveTxs} now={s.now}
+          <BottomPanel token={token} tokens={s.tokens} trades={s.trades} orders={s.orders} alerts={s.alerts} brakeHits={s.brakeHits} brakeLog={s.brakeLog} bankrollUsd={s.bankrollUsd} liveTxs={s.liveTxs} mode={s.mode} onStress={(scenario) => dispatch({ type: "stress", scenario })} now={s.now}
             sellConfirm={s.eph.sellConfirm}
             onSell={(id, pct, confirmed) => dispatch({ type: "sell", tradeId: id, pct, confirmed })}
             onCancelSell={() => dispatch({ type: "cancelSell" })}

@@ -4,6 +4,7 @@
 import type { Chain, Token } from "../domain/types";
 import type { MarketDataAdapter, SecurityAdapter } from "./adapters";
 import { mockCandles, mockSource, mockTape } from "./mock";
+import { guardOutage } from "./faults";
 import { candlesLive, enrich, lookupLive, nativePrices, radarLive, refreshLive, rugcheck, searchLive, tapeLive, type RadarKind, type Timeframe } from "./live";
 
 export type { RadarKind, Timeframe };
@@ -28,13 +29,15 @@ export const marketData: MarketDataAdapter = {
   refresh: (tokens) => refreshLive(tokens.filter((t) => t.source === "live")),
   natives: () => nativePrices(),
   radar: (chain, kind) => radarLive(chain, kind),
-  candles(t, tf, now) {
+  async candles(t, tf, now) {
+    guardOutage(now);
     if (t.source === "live" && t.pairAddress) return candlesLive(t.chain, t.pairAddress, tf);
-    return Promise.resolve(mockCandles(t, tf, now));
+    return mockCandles(t, tf, now);
   },
-  tape(t, now) {
+  async tape(t, now) {
+    guardOutage(now);
     if (t.source === "live" && t.pairAddress) return tapeLive(t.chain, t.pairAddress);
-    return Promise.resolve(mockTape(t, now));
+    return mockTape(t, now);
   },
 };
 

@@ -39,6 +39,7 @@ export function setupJournal(trades: Trade[], log: BrakeEvent[], bankrollUsd: nu
     return r;
   };
   for (const t of trades) {
+    if (t.stress) continue;
     const r = row(t.entryMove, sizeBucket(t.sizeUsd, bankrollUsd), t.acceptedWarnings || t.brakeReasons.length > 0 ? "cu frână" : "fără frână");
     r.trades++;
     if (t.closedAt === undefined || t.pnlUsd === undefined || !Number.isFinite(t.pnlUsd)) continue;
@@ -57,7 +58,7 @@ export function setupJournal(trades: Trade[], log: BrakeEvent[], bankrollUsd: nu
 export function brakeImpact(trades: Trade[]): { overridden: { n: number; pnlUsd: number }; clean: { n: number; pnlUsd: number } } {
   const out = { overridden: { n: 0, pnlUsd: 0 }, clean: { n: 0, pnlUsd: 0 } };
   for (const t of trades) {
-    if (t.closedAt === undefined || t.pnlUsd === undefined || !Number.isFinite(t.pnlUsd)) continue;
+    if (t.stress || t.closedAt === undefined || t.pnlUsd === undefined || !Number.isFinite(t.pnlUsd)) continue;
     const g = t.acceptedWarnings ? out.overridden : out.clean;
     g.n++;
     g.pnlUsd += t.pnlUsd;

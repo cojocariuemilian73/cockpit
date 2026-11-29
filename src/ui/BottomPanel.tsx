@@ -1,17 +1,18 @@
 import { Fragment, useEffect, useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
-import type { BrakeEvent, LimitOrder, LiveTx, PriceAlert, TapeTrade, Token, Trade } from "../domain/types";
+import type { BrakeEvent, LimitOrder, LiveTx, Mode, PriceAlert, TapeTrade, Token, Trade } from "../domain/types";
 import { fmtPct, fmtUsd } from "../domain/rules";
 import { lessons } from "../domain/signals";
 import { exitLegs, markToMarket, positionValue, stopPrice } from "../execution/executor";
-import { brakeImpact, setupJournal } from "../domain/journal";
+import { Validation } from "./Validation";
+import type { StressScenario } from "../store/cockpit";
 import { marketData } from "../data/market";
 import { REASON } from "../store/cockpit";
 import { Alerts, Holders } from "./Market";
 import { age } from "./RadarColumn";
 import { fmtPrice } from "./TokenStrip";
 
-type Tab = "pozitii" | "istoric" | "alerte" | "tranzactii" | "holderi";
+type Tab = "pozitii" | "istoric" | "validare" | "alerte" | "tranzactii" | "holderi";
 
 interface Props {
   token: Token | null;
@@ -23,6 +24,8 @@ interface Props {
   brakeLog: BrakeEvent[];
   bankrollUsd: number;
   liveTxs: LiveTx[];
+  mode: Mode;
+  onStress: (k: StressScenario) => void;
   now: number;
   sellConfirm: string | null;
   onSell: (id: string, pct: number, confirmed?: boolean) => void;
@@ -176,7 +179,6 @@ function History(p: Props) {
         <div><dt>Frâna a intervenit</dt><dd className="num">{l.brakeHits}×</dd></div>
       </dl>
       <p className="lesson-note">{l.note}</p>
-      <Journal {...p} />
       {history.length ? (
         <table className="grid">
           <thead><tr><th>token</th><th>ieșire</th><th>intrare</th><th className="r">investit</th><th className="r">rezultat</th><th className="r">când</th><th>notiță</th></tr></thead>
@@ -195,35 +197,6 @@ function History(p: Props) {
           </tbody>
         </table>
       ) : <p className="empty">Încă niciun trade închis. Lecțiile apar după primele ieșiri.</p>}
-    </>
-  );
-}
-
-/** Jurnalul pe tip de setup: unde câștigi și unde pierzi, inclusiv deciziile oprite de frână. */
-function Journal(p: Props) {
-  const rows = setupJournal(p.trades, p.brakeLog, p.bankrollUsd);
-  if (!rows.length) return null;
-  const imp = brakeImpact(p.trades);
-  return (
-    <>
-      <table className="grid journal">
-        <thead><tr><th>setup</th><th className="r">trade-uri</th><th className="r">câștigate</th><th className="r">medie</th><th className="r">rezultat</th><th className="r" title="Blocate de frână sau abandonate după avertisment">oprite</th></tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key}>
-              <td>{r.move === "spike" ? "spike" : "normală"} · {r.size} · <span className={r.brake === "cu frână" ? "warn-t" : "dim"}>{r.brake}</span></td>
-              <td className="num r">{r.trades}</td>
-              <td className="num r">{r.closed ? `${r.wins}/${r.closed}` : "—"}</td>
-              <td className="num r">{r.avgPnlPct === null ? "—" : fmtPct(r.avgPnlPct)}</td>
-              <td className="r">{r.closed ? <Signed v={r.pnlUsd} /> : <span className="dim">—</span>}</td>
-              <td className="num r dim">{r.stopped || "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {imp.overridden.n > 0 && (
-        <p className="lesson-note">Peste frână: <Signed v={imp.overridden.pnlUsd} /> din {imp.overridden.n} · fără frână: <Signed v={imp.clean.pnlUsd} /> din {imp.clean.n}.</p>
-      )}
     </>
   );
 }
@@ -259,7 +232,7 @@ export function BottomPanel(p: Props) {
   const openCount = p.trades.filter((t) => t.closedAt === undefined).length + p.orders.filter((o) => o.status === "open").length;
   const closed = p.trades.filter((t) => t.closedAt !== undefined).length;
   const tabs: [Tab, string, number?][] = [
-    ["pozitii", "Poziții Active", openCount], ["istoric", "Istoric & Lecții", closed],
+    ["pozitii", "Poziții Active", openCount], ["istoric", "Istoric & Lecții", closed], ["validare", "Validare"],
     ["alerte", "Alerte & Auto-2x", p.alerts.filter((a) => !a.firedAt && a.tokenId === p.token?.id).length],
     ["tranzactii", "Tranzacții"], ["holderi", "Holderi"],
   ];
@@ -273,6 +246,7 @@ export function BottomPanel(p: Props) {
       <div className="bottom-body">
         {tab === "pozitii" && <Positions {...p} />}
         {tab === "istoric" && <History {...p} />}
+        {tab === "validare" && <Validation trades={p.trades} brakeLog={p.brakeLog} bankrollUsd={p.bankrollUsd} mode={p.mode} onStress={p.onStress} />}
         {tab === "alerte" && <AutoAlerts {...p} />}
         {tab === "tranzactii" && (p.token ? <TapeTable token={p.token} /> : <p className="empty">Alege un token.</p>)}
         {tab === "holderi" && (p.token ? <Holders token={p.token} /> : <p className="empty">Alege un token.</p>)}

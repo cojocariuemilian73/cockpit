@@ -59,7 +59,7 @@ const trade = obj({
   realizedUsd: num, tpPct: num, slPct: num, partialPct: num, maxHoldMin: num, tpHit: bool, trailPct: num, peakPrice: num, exec,
   openedAt: num, closedAt: opt(num), exitPrice: opt(num), exitReason: opt(oneOf("tp", "sl", "breakeven", "trailing", "timp", "manual", "2x")),
   pnlUsd: opt(num), thesis, checksAtEntry: arr(check), acceptedWarnings: bool, mode: oneOf("paper", "live"),
-  auto2x: bool, recovered: opt(obj({ at: num, price: num, usd: num })), entryMove: oneOf("spike", "normal"), brakeReasons: arr(str), note: opt(str),
+  auto2x: bool, recovered: opt(obj({ at: num, price: num, usd: num })), entryMove: oneOf("spike", "normal"), brakeReasons: arr(str), note: opt(str), stress: opt(bool),
 });
 
 const token = obj({

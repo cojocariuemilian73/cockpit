@@ -292,6 +292,8 @@ export interface Trade {
   /** ce a semnalat frâna la intrare (fapte), dacă a semnalat ceva */
   brakeReasons: string[];
   note?: string;
+  /** injectat de un scenariu de stres DEMO: contează pentru Anti-Tilt și sesiune, nu și pentru validare sau lecții */
+  stress?: boolean;
 }
 
 // ---------- Rezultatul evaluării ----------
