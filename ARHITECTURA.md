@@ -172,6 +172,31 @@ Tokenii semantici sunt `--bg-app`, `--bg-panel`, `--bg-card`, `--border-subtle`,
 - **Semnal X**: „· J7” când există evenimente J7, altfel „· Demo” ca înainte.
 - **Auto-Paper**: tokenii aduși de J7 sunt în listă, deci laboratorul îi evaluează în DEMO. În LIVE, J7 doar informează: laboratorul e oprit și nu pleacă nimic.
 
+### J7 → Auto-Paper: evaluare imediată
+
+- La o alertă J7 nouă (endpoint sau lipire), dacă laboratorul e ON în DEMO, `labOnAlert` decide pe loc, fără să aștepte scanarea de 20 s.
+- Dacă tokenul nu e încă încărcat, decizia vine la `addToken` / `addTokens`.
+- Intră doar dacă trec toate condițiile:
+  - nu există o poziție deschisă pe token;
+  - link-ul X nu e refolosit;
+  - lichiditatea e cunoscută (dată critică);
+  - `labDecide` trece: fără blocaj, fără Trap roșu, reguli active;
+  - fereastra de reintrare, cel mult 5 poziții, capital disponibil.
+- Jurnalul notează motivul exact, cu `via: "j7"`:
+  - „Intrare auto pe alertă J7 · @autor · reguli trecute”;
+  - „Respins alertă J7 · @autor · X refolosit (1 coin vechi)”.
+- O alertă se evaluează o singură dată (`lab.j7Done`).
+
+### Bridge-ul local (`scripts/j7-local-bridge.mjs`)
+
+- Folosește doar `node:http` și ascultă pe `127.0.0.1:8787` (`PORT` pentru alt port).
+- Rute:
+  - `GET /health` (butonul Testează);
+  - `GET /events` (`{ events }`, formatul din `j7Bridge.ts`);
+  - `POST /ingest` (text sau JSON, cel mult 64 KB și 50 de alerte pe cerere, deduplicare după conținut, coadă de 200 în memorie).
+- CORS doar pentru Cockpit (GitHub Pages), localhost și `J7_ORIGIN`, cu `Access-Control-Allow-Private-Network`. Un alt site primește 403. Cererile fără Origin (curl, webhook, userscript) trec.
+- Pornire și bookmarklet: vezi README.
+
 ## Auto-Paper Lab
 
 Paper trading automat, **doar în DEMO**, pe un registru separat (`durable.lab`). Numerarul DEMO, trade-urile utilizatorului și cele 50 de cazuri din Validare nu se ating. Invariantul o verifică: niciun trade `source: "auto-paper"` nu poate fi în `trades`.
@@ -242,4 +267,4 @@ La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă exi
 - Bundle la lansare: fără sursă gratuită (apare ca N/A). Istoricul dev-ului vine doar când RugCheck îl are.
 - Numerarul DEMO e ținut în $; afișarea în SOL urmează prețul SOL (10 SOL exact la pornire și la Reset).
 
-Pornire: `npm run dev` (port 5190) · teste: `npm test` (165) · publicare: `npm run deploy`.
+Pornire: `npm run dev` (port 5190) · teste: `npm test` (181) · publicare: `npm run deploy`.

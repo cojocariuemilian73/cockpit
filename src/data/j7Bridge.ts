@@ -199,9 +199,22 @@ export async function fetchJ7(url: string, now: number, fetcher: Fetcher = fetch
   }
 }
 
-/** Testul de conexiune din Setări: niciodată nu aruncă. */
-export async function testJ7(url: string, now: number, fetcher?: Fetcher): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
+/** Testul de conexiune din Setări: întâi /health (bridge-ul local), apoi evenimentele. Niciodată nu aruncă. */
+export async function testJ7(url: string, now: number, fetcher: Fetcher = fetch as unknown as Fetcher): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
   try {
+    const health = url.trim().replace(/\/events\/?$/, "/health");
+    if (health !== url.trim()) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), J7_TIMEOUT_MS);
+      try {
+        const r = await fetcher(health, { signal: ctl.signal, headers: { accept: "application/json" } });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      } catch (e) {
+        throw new Error(ctl.signal.aborted ? `fără răspuns în ${J7_TIMEOUT_MS / 1000} s` : e instanceof Error ? e.message : "eroare");
+      } finally {
+        clearTimeout(timer);
+      }
+    }
     const ev = await fetchJ7(url, now, fetcher);
     return { ok: true, count: ev.length };
   } catch (e) {

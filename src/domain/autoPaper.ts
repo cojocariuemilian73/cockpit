@@ -51,6 +51,8 @@ export interface LabEvent {
   reason: string;
   snap?: LabSnap;
   pnlUsd?: number;
+  /** decizie luată imediat la o alertă J7, nu la scanarea periodică */
+  via?: "j7";
 }
 
 export interface LabUndo {
@@ -68,6 +70,8 @@ export interface LabState {
   refused: number;
   /** ultima propunere aplicată, pentru Anulează; lipsă = nimic de anulat */
   undo?: LabUndo;
+  /** alertele J7 deja evaluate (id-uri), ca una să nu fie procesată de două ori */
+  j7Done?: string[];
 }
 
 export { DEFAULT_LAB } from "./labDefaults";
@@ -183,6 +187,47 @@ export function labStep(lab: LabState, c: LabContext): LabState {
     all = all.filter((t) => !drop.has(t.id));
   }
   return { ...next, trades: all, log, entered, refused, lastScanAt: c.now };
+}
+
+// ---------- alertele J7: evaluare imediată ----------
+
+export const LAB_J7_DONE_MAX = 300;
+
+export interface LabAlert {
+  eventId: string;
+  author?: string;
+}
+
+/**
+ * O alertă J7 nouă pentru un token deja încărcat: laboratorul (doar DEMO, doar ON) decide pe loc, fără să aștepte scanarea.
+ * Intră doar dacă trece tot ce trece scanarea (frână fără blocaj, fără Trap roșu, reguli active, plafoane) și, în plus,
+ * link-ul X nu e refolosit. Fiecare decizie se notează cu motivul exact; o alertă se evaluează o singură dată.
+ */
+export function labOnAlert(lab: LabState, t: Token, c: LabContext, a: LabAlert): LabState {
+  if (c.mode !== "demo" || !lab.on || lab.j7Done?.includes(a.eventId)) return lab;
+  const who = a.author ? `@${a.author}` : "autor N/A";
+  const j7Done = [...(lab.j7Done ?? []), a.eventId].slice(-LAB_J7_DONE_MAX);
+  const open = lab.trades.filter((x) => x.closedAt === undefined);
+  const cash = LAB.bankrollUsd + lab.trades.reduce((s, x) => s + x.realizedUsd - x.sizeUsd, 0);
+  const last = lab.trades.filter((x) => x.tokenId === t.id).reduce((m, x) => Math.max(m, x.openedAt), -Infinity);
+  const d = labDecide(t, c, cash);
+  const reused = t.trap?.xReused;
+  const why =
+    open.some((x) => x.tokenId === t.id) ? "poziție deja deschisă pe token"
+    : typeof reused === "number" && reused > 0 ? `X refolosit (${reused} ${reused === 1 ? "coin vechi" : "coinuri vechi"})`
+    // date critice: fără lichiditate știută, o alertă nu se poate evalua (impactul și pragul ar fi ghicite)
+    : !(typeof t.metrics.liquidityUsd === "number" && Number.isFinite(t.metrics.liquidityUsd) && t.metrics.liquidityUsd > 0) ? "date critice lipsă: lichiditate N/A"
+    : !d.enter ? d.reason
+    : c.now - last < LAB.reentryMs ? "reintrare prea devreme pe același token"
+    : open.length >= LAB.maxOpen ? `deja ${LAB.maxOpen} poziții deschise`
+    : cash < LAB.sizeUsd ? "capitalul laboratorului e epuizat"
+    : null;
+  const ev = (kind: LabEvent["kind"], reason: string): LabEvent => ({ id: c.makeId("L"), at: c.now, tokenId: t.id, symbol: t.symbol, kind, reason, snap: d.snap, via: "j7" });
+  if (why) return { ...lab, j7Done, refused: lab.refused + 1, log: push(lab.log, ev("refuzat", `Respins alertă J7 · ${who} · ${why}`)) };
+  const tr = labTrade(t, c, c.makeId("A"), d.snap, [`alertă J7 ${who}`, d.reason]);
+  if (!(tr.qty > 0)) return { ...lab, j7Done, refused: lab.refused + 1, log: push(lab.log, ev("refuzat", `Respins alertă J7 · ${who} · preț N/A`)) };
+  const rules = d.snap.severity === "none" ? "reguli trecute" : `reguli trecute, ${d.reason}`;
+  return { ...lab, j7Done, trades: [...lab.trades, tr], entered: lab.entered + 1, log: push(lab.log, ev("intrat", `Intrare auto pe alertă J7 · ${who} · ${rules}`)) };
 }
 
 // ---------- raportul și propunerile ----------

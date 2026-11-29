@@ -20,7 +20,7 @@ import type { LivePatch } from "../data/live";
 import { executionPort, swapRequest } from "../execution/port";
 import { setOutage } from "../data/faults";
 import { connectWallet, solBalance } from "../execution/wallet";
-import { DEFAULT_LAB, applyPatch, labProposals, labStep } from "../domain/autoPaper";
+import { DEFAULT_LAB, applyPatch, labOnAlert, labProposals, labStep } from "../domain/autoPaper";
 import { DEFAULT_J7, J7_POLL_MS, endpointProblem, fetchJ7, mergeEvents, recordJ7, xReusedFor, type J7Event, type J7Seen } from "../data/j7Bridge";
 
 export interface Draft {
@@ -284,6 +284,20 @@ function openTrade(s: State, id: string, token: Token, sizeUsd: number, thesis: 
   };
 }
 
+/** Alertele J7 încă neevaluate de laborator, pentru tokenii deja încărcați: decizie imediată (doar DEMO, doar ON). */
+function labJ7(s: State, id: (p: string) => string, cas?: Set<string>): State {
+  if (!s.lab.on || s.mode !== "demo") return s;
+  let lab = s.lab;
+  // cele mai vechi primele: ordinea în care au sosit alertele
+  for (const e of [...s.j7.events].reverse()) {
+    if (!e.extractedCa || (cas && !cas.has(e.extractedCa)) || lab.j7Done?.includes(e.id)) continue;
+    const t = s.tokens.find((x) => x.ca === e.extractedCa);
+    if (!t) continue; // tokenul încă se încarcă: decizia vine la addToken / addTokens
+    lab = labOnAlert(lab, t, { tokens: s.tokens, rules: s.rules, settings: s.settings, mode: s.mode, now: s.now, day: dayKey(s.now), exec: (c) => execCfg(s, c), makeId: id }, { eventId: e.id, author: e.authorHandle });
+  }
+  return lab === s.lab ? s : { ...s, lab };
+}
+
 /** Pasul Auto-Paper după fiecare mișcare de preț: doar în DEMO, pe registrul lui. */
 function runLab(s: State, id: (p: string) => string): State {
   if (!s.lab.on || s.mode !== "demo") return s;
@@ -530,11 +544,11 @@ function step(s: State, a: Action): State {
         ? s.tokens.map((t) => (t.id === a.token.id ? { ...t, ...a.token, metrics: { ...t.metrics, ...a.token.metrics }, flags: { ...t.flags, ...a.token.flags }, updatedAt: s.now } : t))
         : [...s.tokens, { ...a.token, updatedAt: s.now }];
       const changed = a.token.id !== s.selectedId;
-      return {
+      return labJ7({
         ...s, tokens: withJ7Trap(trimTokens(s, tokens), s.j7.seen), selectedId: a.token.id, chain: a.token.source === "live" ? a.token.chain : s.chain,
         draft: changed ? { ...freshDraft(s.draft), side: "buy", amount: a.amount ?? s.draft.amount } : { ...s.draft, side: "buy", amount: a.amount ?? s.draft.amount },
         eph: changed ? { ...s.eph, confirm: null, sellConfirm: null } : s.eph,
-      };
+      }, id, new Set([a.token.ca]));
     }
     case "star": {
       const on = s.watchlist.includes(a.token.id);
@@ -684,13 +698,13 @@ function step(s: State, a: Action): State {
         seen = r.seen;
         if (r.reusedFrom) toasts = pushToast({ ...s, toasts }, id("n"), `X refolosit: ${e.xUrl} a mai apărut pe ${r.reusedFrom.slice(0, 4)}…${r.reusedFrom.slice(-4)}. Trap Check îl marchează.`, "warn");
       }
-      return { ...s, j7: { ...s.j7, events, seen }, tokens: withJ7Trap(s.tokens, seen), toasts };
+      return labJ7({ ...s, j7: { ...s.j7, events, seen }, tokens: withJ7Trap(s.tokens, seen), toasts }, id, new Set(added.map((e) => e.extractedCa).filter((x): x is string => !!x)));
     }
     case "addTokens": {
       // tokenii aduși de J7: intră în listă (și pot fi evaluați de Auto-Paper în DEMO), fără să schimbe selecția
       const fresh = a.tokens.filter((t) => !s.tokens.some((x) => x.id === t.id || x.ca === t.ca)).map((t) => ({ ...t, updatedAt: s.now }));
       if (!fresh.length) return s;
-      return { ...s, tokens: withJ7Trap(trimTokens(s, [...s.tokens, ...fresh]), s.j7.seen) };
+      return labJ7({ ...s, tokens: withJ7Trap(trimTokens(s, [...s.tokens, ...fresh]), s.j7.seen) }, id, new Set(fresh.map((t) => t.ca)));
     }
     case "labUndo": {
       const u = s.lab.undo;

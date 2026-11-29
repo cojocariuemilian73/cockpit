@@ -99,8 +99,8 @@ const durable = obj({
   brakeLog: opt(arr(obj({ at: num, symbol: str, move: oneOf("spike", "normal"), sizeUsd: num, outcome: oneOf("blocat", "oprit", "renunțat", "confirmat"), fact: str }))),
   lab: opt(obj({
     on: bool, trades: arr(trade), lastScanAt: num, entered: num, refused: num,
-    log: arr(obj({ id: str, at: num, tokenId: str, symbol: str, kind: oneOf("intrat", "refuzat", "închis"), reason: str, snap: any, pnlUsd: opt(num) })),
-    undo: any,
+    log: arr(obj({ id: str, at: num, tokenId: str, symbol: str, kind: oneOf("intrat", "refuzat", "închis"), reason: str, snap: any, pnlUsd: opt(num), via: opt(oneOf("j7")) })),
+    undo: any, j7Done: opt(arr(str)),
   })),
   j7: opt(obj({
     endpoint: opt(str),
