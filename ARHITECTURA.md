@@ -157,6 +157,7 @@ Paper trading automat, **doar în DEMO**, pe un registru separat (`durable.lab`)
   - ipoteze: fără spike (`settings.spikeBlock`), lichiditate minimă mai mare (cel mai bun prag dintre 75k–500k), blocaj la ≥ 3 N/A în Trap Check (`settings.trapNaMax`);
   - o propunere apare doar dacă afectează ≥ 3 cazuri, păstrează ≥ 10 și crește media pe caz;
   - **Aplică regula** schimbă regulile utilizatorului și păstrează starea dinainte; **Anulează** o readuce.
+- **Progres și ipoteze** (`labProgress`, `labHypotheses`): sus în Laborator apar „Spre propuneri: N / 20 cazuri închise” și cele trei ipoteze, fiecare evaluată sau aplicată. Fiecare propunere arată media înainte, media după, media fără top 3, cazurile afectate și avertismentul că e testată pe aceleași cazuri.
 - **LIVE**: comutatorul nu există, `labToggle` nu face nimic, trecerea în LIVE oprește laboratorul, iar `labStep` refuză orice pas.
 - **Limite**: hârtie pe date gratuite, fără sandwich și fără alunecarea extremă din congestie. Testul unei propuneri e pe aceleași cazuri pe care s-a găsit tiparul (in-sample).
 
@@ -209,4 +210,4 @@ La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă exi
 - Bundle la lansare: fără sursă gratuită (apare ca N/A). Istoricul dev-ului vine doar când RugCheck îl are.
 - Numerarul DEMO e ținut în $; afișarea în SOL urmează prețul SOL (10 SOL exact la pornire și la Reset).
 
-Pornire: `npm run dev` (port 5190) · teste: `npm test` (142) · publicare: `npm run deploy`.
+Pornire: `npm run dev` (port 5190) · teste: `npm test` (147) · publicare: `npm run deploy`.

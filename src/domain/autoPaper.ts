@@ -263,6 +263,24 @@ export function labProposals(lab: LabState, rules: Rule[], settings: Settings): 
   return { status: "gata", n: cases.length, proposals: out };
 }
 
+/** Cât mai trebuie până la propuneri: cazuri închise ale laboratorului din LAB.minCases. */
+export function labProgress(lab: LabState): { n: number; need: number; pct: number; ready: boolean } {
+  const n = validationCases(lab.trades).filter((t) => t.labSnap).length;
+  return { n, need: LAB.minCases, pct: Math.min(100, (n / LAB.minCases) * 100), ready: n >= LAB.minCases };
+}
+
+export type HypothesisState = "evaluată" | "aplicată" | "fără regulă";
+
+/** Ipotezele pe care analizorul le testează și starea fiecăreia față de regulile tale de acum. */
+export function labHypotheses(rules: Rule[], settings: Settings): { id: string; label: string; state: HypothesisState }[] {
+  const liq = rules.find((r): r is MetricRule => r.kind === "metric" && r.metric === "liquidityUsd" && r.op === "min");
+  return [
+    { id: "spike", label: "Fără intrări pe spike", state: settings.spikeBlock ? "aplicată" : "evaluată" },
+    { id: "liq", label: liq ? `Lichiditate minimă mai mare (acum ${liq.enabled ? liq.value / 1000 : 0} k$)` : "Lichiditate minimă mai mare", state: liq ? "evaluată" : "fără regulă" },
+    { id: "trap-na", label: "Blocare la ≥ 3 verificări Trap Check lipsă", state: settings.trapNaMax !== undefined ? "aplicată" : "evaluată" },
+  ];
+}
+
 /** Aplică o propunere peste reguli și setări; întoarce null dacă ținta nu mai există. */
 export function applyPatch(rules: Rule[], settings: Settings, p: LabPatch): { rules: Rule[]; settings: Settings } | null {
   if (p.kind === "settings") return { rules, settings: { ...settings, ...p.patch } };

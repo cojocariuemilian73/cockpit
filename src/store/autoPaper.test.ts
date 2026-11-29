@@ -181,3 +181,85 @@ describe("Auto-Paper în LIVE: blocat complet", () => {
     expect(run(s, { type: "labApply", id: "spike" })).toBe(s);
   });
 });
+
+// ---------- progres, ipoteze și zero poluare ----------
+
+import { DROP_TOP, EDGE_MIN_CASES } from "../domain/validation";
+import { labHypotheses, labProgress } from "../domain/autoPaper";
+
+const THESIS = "lichiditatea crește constant și dev-ul nu vinde";
+/** o sesiune cu un trade manual al tău; laboratorul pornit sau nu, aceleași acțiuni */
+function session(withLab: boolean): State {
+  let s = createState(NOW);
+  s = { ...s, rules: s.rules.map((r) => (r.kind === "session" && r.type !== "minThesisWords" ? { ...r, enabled: false } : r)) };
+  if (withLab) s = run(s, { type: "labToggle", on: true });
+  const puff = s.tokens.find((t) => t.symbol === "PUFF" && !t.trap?.clone)!;
+  s = run(s, { type: "select", id: puff.id }, { type: "draft", patch: { thesis: THESIS, amount: "0.1" } });
+  s = reducer(s, { type: "buy", nonce: "u1", tokenId: puff.id, snapshotPrice: puff.priceUsd });
+  if (s.eph.confirm) s = reducer(s, { type: "confirmBuy", id: s.eph.confirm.id });
+  return ticks(s, 1200);
+}
+
+describe("Auto-Paper: progres spre propuneri și ipotezele evaluate", () => {
+  it("numără cazurile închise din 20 și spune când se deblochează propunerile", () => {
+    const s7 = withCases(createState(NOW), Array.from({ length: 7 }, (_, i) => labCase(i, 1, {})));
+    expect(labProgress(s7.lab)).toMatchObject({ n: 7, need: LAB.minCases, ready: false });
+    expect(labProgress(s7.lab).pct).toBeCloseTo(35);
+    // o poziție deschisă nu e caz închis
+    const open = { ...labCase(99, 0, {}), closedAt: undefined, pnlUsd: undefined, remainingQty: 1 };
+    expect(labProgress({ ...s7.lab, trades: [...s7.lab.trades, open] }).n).toBe(7);
+    const s20 = withCases(createState(NOW), Array.from({ length: 20 }, (_, i) => labCase(i, 1, {})));
+    expect(labProgress(s20.lab)).toMatchObject({ n: 20, ready: true, pct: 100 });
+  });
+
+  it("arată cele trei ipoteze; după Aplică, ipoteza apare „aplicată”, după Anulează din nou „evaluată”", () => {
+    const base = createState(NOW);
+    expect(labHypotheses(base.rules, base.settings).map((h) => [h.id, h.state])).toEqual([["spike", "evaluată"], ["liq", "evaluată"], ["trap-na", "evaluată"]]);
+    const cases = [...Array.from({ length: 16 }, (_, i) => labCase(i, 4, {})), ...Array.from({ length: 6 }, (_, i) => labCase(100 + i, -12, { move: "spike" }))];
+    let s = run(withCases(base, cases), { type: "labApply", id: "spike" });
+    expect(labHypotheses(s.rules, s.settings).find((h) => h.id === "spike")!.state).toBe("aplicată");
+    s = run(s, { type: "labUndo" });
+    expect(labHypotheses(s.rules, s.settings).find((h) => h.id === "spike")!.state).toBe("evaluată");
+  });
+});
+
+describe("Auto-Paper: zero poluare a validării tale", () => {
+  it("cu laboratorul pornit, registrul tău, numerarul și Validarea sunt identice cu o sesiune fără laborator", () => {
+    const withLab = session(true);
+    const noLab = session(false);
+    expect(withLab.lab.trades.length).toBeGreaterThan(0);
+    // id-urile depind de contorul de acțiuni (comutatorul e o acțiune în plus); conținutul trebuie să fie identic
+    const noId = (ts: Trade[]) => ts.map(({ id: _id, ...t }) => t);
+    expect(noId(withLab.trades)).toEqual(noId(noLab.trades));
+    expect(withLab.trades).toHaveLength(1);
+    expect(withLab.cashUsd).toBe(noLab.cashUsd);
+    expect(withLab.trades.some((t) => t.source === "auto-paper")).toBe(false);
+    expect(edgeReport(withLab.trades).stats).toEqual(edgeReport(noLab.trades).stats);
+    ok(withLab);
+  });
+
+  it("regula celor 50 de cazuri fără top 3 nu se schimbă; Aplică / Anulează nu ating registrul tău", () => {
+    expect(EDGE_MIN_CASES).toBe(50);
+    expect(DROP_TOP).toBe(3);
+    const s0 = session(true);
+    const cases = [...Array.from({ length: 16 }, (_, i) => labCase(i, 4, {})), ...Array.from({ length: 6 }, (_, i) => labCase(100 + i, -12, { move: "spike" }))];
+    const s1 = run({ ...s0, lab: { ...s0.lab, trades: [...s0.lab.trades, ...cases] } }, { type: "labApply", id: "spike" });
+    expect(s1.settings.spikeBlock).toBe(true);
+    const s2 = run(s1, { type: "labUndo" });
+    for (const s of [s1, s2]) {
+      expect(s.trades).toBe(s0.trades);
+      expect(s.cashUsd).toBe(s0.cashUsd);
+      expect(edgeReport(s.trades).left).toBe(EDGE_MIN_CASES - edgeReport(s0.trades).stats.n);
+    }
+  });
+
+  it("oprit la trecerea în LIVE și rămâne oprit la revenirea în DEMO; nimic nu pleacă spre provider", () => {
+    let s = run(labOn(), { type: "mode", mode: "live" });
+    expect(s.lab.on).toBe(false);
+    s = run(ticks(s, 50), { type: "mode", mode: "demo" });
+    expect(s.lab.on).toBe(false);
+    const before = s.lab;
+    expect(ticks(s, 50).lab).toBe(before);
+    expect(s.liveTxs).toHaveLength(0);
+  });
+});

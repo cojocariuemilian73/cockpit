@@ -4,8 +4,8 @@
 import { Bot, Undo2 } from "lucide-react";
 import type { Rule, Settings } from "../domain/types";
 import { fmtPct, fmtUsd } from "../domain/rules";
-import { DROP_TOP, type EdgeStats } from "../domain/validation";
-import { LAB, labProposals, labReport, type LabState } from "../domain/autoPaper";
+import { DROP_TOP, EDGE_MIN_CASES, type EdgeStats } from "../domain/validation";
+import { LAB, labHypotheses, labProgress, labProposals, labReport, type LabState } from "../domain/autoPaper";
 import { NA } from "../domain/labels";
 
 const usd = (v: number | null) => (v === null || !Number.isFinite(v) ? NA : `${v >= 0 ? "+" : "−"}${fmtUsd(Math.abs(v))}`);
@@ -31,6 +31,8 @@ export function LabPanel({ lab, rules, settings, onToggle, onApply, onUndo }: {
   const r = labReport(lab);
   const adv = labProposals(lab, rules, settings);
   const recent = [...lab.log].reverse().slice(0, 6);
+  const prog = labProgress(lab);
+  const hyp = labHypotheses(rules, settings);
   return (
     <div className="lab">
       <div className="lab-head">
@@ -40,6 +42,14 @@ export function LabPanel({ lab, rules, settings, onToggle, onApply, onUndo }: {
         </button>
         <span className="dim small">${LAB.sizeUsd}/intrare din ${LAB.bankrollUsd} notional · max {LAB.maxOpen} deschise · nu intră pe blocaj sau Trap roșu</span>
       </div>
+      <div className={`lab-progress ${prog.ready ? "ready" : ""}`}>
+        <span className="num"><span className="dim">Spre propuneri: </span><b>{Math.min(prog.n, prog.need)} / {prog.need}</b> cazuri închise{prog.n > prog.need && <span className="dim"> ({prog.n} în total)</span>}</span>
+        <span className="dim small">{prog.ready ? "propunerile sunt deblocate" : `încă ${prog.need - prog.n} până la propuneri`}</span>
+        <div className="edge-bar" role="progressbar" aria-valuemin={0} aria-valuemax={prog.need} aria-valuenow={Math.min(prog.n, prog.need)} aria-label="Cazuri închise până la propuneri"><i style={{ width: `${prog.pct}%` }} /></div>
+      </div>
+      <ul className="lab-hyp" aria-label="Ipoteze evaluate">
+        {hyp.map((h) => <li key={h.id}><span className={`hyp-st hyp-${h.state === "aplicată" ? "on" : h.state === "evaluată" ? "eval" : "off"}`}>{h.state}</span> {h.label}</li>)}
+      </ul>
       <p className="lab-honest">
         Hârtie pe date gratuite: fără sandwich, fără alunecarea extremă din congestie. Snipe 30 s și bundle real sunt adesea N/A. Rezultatul de aici e un optimist maxim, nu o promisiune.
       </p>
@@ -61,7 +71,7 @@ export function LabPanel({ lab, rules, settings, onToggle, onApply, onUndo }: {
           <p className="lab-undo">Aplicat: <b>{lab.undo.label}</b> <button className="btn-ghost small" onClick={onUndo}><Undo2 size={12} strokeWidth={2} aria-hidden /> Anulează</button></p>
         )}
         {adv.status === "insuficient"
-          ? <p className="dim small">Eșantion insuficient: <span className="num">{adv.n} / {adv.need}</span> cazuri închise. Sub prag, orice „tipar” e zgomot.</p>
+          ? <p className="dim small">Eșantion insuficient: sub {adv.need} cazuri închise, orice „tipar” e zgomot. Nicio propunere încă.</p>
           : adv.proposals.length === 0
             ? <p className="dim small">Pe <span className="num">{adv.n}</span> cazuri, nicio ipoteză nu crește media cu cel puțin {LAB.minAffected} cazuri afectate și {LAB.minKept} păstrate.</p>
             : adv.proposals.map((p) => (
@@ -69,15 +79,18 @@ export function LabPanel({ lab, rules, settings, onToggle, onApply, onUndo }: {
                 <div>
                   <b>{p.title}</b>
                   <span className="dim small"> {p.change}</span>
-                  <div className="num small">
-                    medie <span className={tone(p.before.meanUsd)}>{usd(p.before.meanUsd)}</span> → <span className={tone(p.after.meanUsd)}>{usd(p.after.meanUsd)}</span>
-                    <span className="dim"> · fără top {DROP_TOP} {usd(p.before.meanExTopUsd)} → {usd(p.after.meanExTopUsd)} · {p.affected} cazuri refuzate, {p.after.n} păstrate</span>
-                  </div>
+                  <dl className="lab-evidence">
+                    <div><dt>media înainte</dt><dd className={`num ${tone(p.before.meanUsd)}`}>{usd(p.before.meanUsd)}</dd></div>
+                    <div><dt>media după</dt><dd className={`num ${tone(p.after.meanUsd)}`}>{usd(p.after.meanUsd)}</dd></div>
+                    <div><dt>fără top {DROP_TOP}</dt><dd className="num">{usd(p.before.meanExTopUsd)} → {usd(p.after.meanExTopUsd)}</dd></div>
+                    <div><dt>cazuri afectate</dt><dd className="num">{p.affected} din {p.before.n}</dd></div>
+                  </dl>
+                  <p className="lab-insample">Testată pe aceleași {p.before.n} cazuri din care a ieșit: poate fi potrivire pe trecut.</p>
                 </div>
                 <button className="btn-ghost small" onClick={() => onApply(p.id)} title="Schimbă regulile tale. Se poate anula.">Aplică regula</button>
               </div>
             ))}
-        <p className="dim small">Testul e pe aceleași cazuri pe care s-a găsit tiparul: confirmă-l pe cazuri noi înainte să-l crezi.</p>
+        <p className="dim small">Nimic nu se aplică singur: „Aplică regula” schimbă regulile tale doar la clic, iar „Anulează” le readuce exact. Cele {EDGE_MIN_CASES} de cazuri ale tale nu se ating.</p>
       </section>
 
       {recent.length > 0 && (
