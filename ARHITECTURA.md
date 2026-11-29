@@ -140,6 +140,27 @@ Comutatorul este lângă BUY / SELL (`settings.uiMode`, implicit Ghidat). Schimb
   - snipe, vârsta wallet-ului dev și X refolosit rămân N/A: nu au sursă gratuită.
 - Stresul „Date lipsă / 429” șterge și Trap Check, iar „Restabilește” îl readuce.
 
+## Complet / Companion
+
+Comutatorul din antet setează `settings.layout` (implicit `complet`). Schimbă doar ce se vede: frâna, J7, laboratorul, registrul și izolarea LIVE rămân aceleași (testele din `store/layout.test.ts`).
+
+- **Companion** e o coloană de cel mult 820 px, pentru jumătate de ecran lângă terminalul de grafic/execuție. Arată, în ordine:
+  - banda tokenului, lipită sus;
+  - frâna și swap-ul;
+  - cele trei răspunsuri;
+  - feed-ul X / J7;
+  - Poziții / Validare / Laborator / Trap Check / Alerte.
+- Companion ascunde radarul, graficul și tab-urile Tranzacții / Holderi (`COMPANION_HIDDEN_TABS`).
+- E făcut doar din CSS: `data-layout` pe `.term`, iar coloanele devin `display: contents`.
+
+## Claritate
+
+- **Prețurile foarte mici** (`domain/format.ts`): sub 0,0001 $, zerourile se scriu ca indice, de exemplu `$0.0₇4123`, cu 4 cifre semnificative. Tooltip-ul are valoarea exactă. Axa graficului folosește același format.
+- **Pașii BUY** (`guideSteps`) au trei stări: ✓ îndeplinit, ! atenție, × blochează. Fiecare are motivul scurt în tooltip, de exemplu „peste plafon: max $35,96”, „lipsesc 5 cuv.”, „LP nears / neblocat”.
+- **Mișcarea bruscă** (`suddenMove`): la |Δ5m| ≥ 10%, lângă tracțiune apare ▼/▲ cu procentul. E conturată când contrazice eticheta, de exemplu o cădere în timp ce cumpărătorii domină.
+- **Ascunse de reguli**: `filterTokens` întoarce `hiddenReasons` (regula → câte tokenuri). Lista arată motivul principal, iar tooltip-ul pe toate.
+- **Copiere CA** (`copyText`): doar clipboard, cu feedback „Copiat”. Nicio execuție și nicio legătură cu alte site-uri.
+
 ## Temă (paleta Kairos)
 
 Culorile stau într-un singur bloc `:root` din `styles.css`. Hex-urile Kairos vin din `kairos/src/app/globals.css`:
@@ -267,4 +288,4 @@ La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă exi
 - Bundle la lansare: fără sursă gratuită (apare ca N/A). Istoricul dev-ului vine doar când RugCheck îl are.
 - Numerarul DEMO e ținut în $; afișarea în SOL urmează prețul SOL (10 SOL exact la pornire și la Reset).
 
-Pornire: `npm run dev` (port 5190) · teste: `npm test` (181) · publicare: `npm run deploy`.
+Pornire: `npm run dev` (port 5190) · teste: `npm test` (198) · publicare: `npm run deploy`.

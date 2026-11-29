@@ -26,6 +26,8 @@ interface Props {
   onMode: (m: Mode) => void;
   onLiveTick: (on: boolean) => void;
   onFocus: () => void;
+  layout: "complet" | "companion";
+  onLayout: (l: "complet" | "companion") => void;
   onReset: () => void;
   onExport: () => void;
   onImport: (text: string) => void;
@@ -125,6 +127,15 @@ function TokenSearch({ chain, inputRef, onPick, onChain }: { chain: Chain; input
   );
 }
 
+function LayoutSeg({ layout, onLayout }: { layout: "complet" | "companion"; onLayout: (l: "complet" | "companion") => void }) {
+  return (
+    <div className="seg xs layout-seg" role="radiogroup" aria-label="Vizualizare">
+      <button role="radio" aria-checked={layout === "complet"} onClick={() => onLayout("complet")} title="Complet: radar, grafic, execuție, X">Complet</button>
+      <button role="radio" aria-checked={layout === "companion"} onClick={() => onLayout("companion")} title="Companion: o coloană îngustă lângă terminalul tău (frână, J7, validare), fără grafic">Companion</button>
+    </div>
+  );
+}
+
 export function Header(p: Props) {
   const s = p.session;
   const fileRef = useRef<HTMLInputElement>(null);
@@ -176,7 +187,8 @@ export function Header(p: Props) {
       </div>
 
       <nav className="hdr-actions" aria-label="Acțiuni">
-        <button className={`ibtn ${p.focus ? "on" : ""}`} onClick={p.onFocus} title="Focus: doar graficul și execuția (F)" aria-label="Focus" aria-pressed={p.focus}>
+        <LayoutSeg layout={p.layout} onLayout={p.onLayout} />
+        <button className={`ibtn ${p.focus ? "on" : ""} hide-companion`} onClick={p.onFocus} title="Focus: doar graficul și execuția (F)" aria-label="Focus" aria-pressed={p.focus}>
           {p.focus ? <Minimize2 size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}
         </button>
         <button className="ibtn" onClick={p.onReset} title="Reset Demo: 10 SOL, fără poziții. Se poate anula din notificare." aria-label="Reset Demo"><RotateCcw size={15} strokeWidth={1.75} /></button>

@@ -3,7 +3,7 @@ import { X, Radar as RadarIcon, CandlestickChart, ArrowLeftRight } from "lucide-
 import { useCockpit, dayKey, durableOf, dataStatus, equityUsd, liveContext, selectBuy, selected, NATIVE_PRESETS } from "./store/cockpit";
 import { connectWallet, disconnectWallet } from "./execution/wallet";
 import { LiveBar } from "./ui/LiveBar";
-import { amountPresets, sizeModeOf, uiModeOf } from "./domain/guide";
+import { amountPresets, sizeModeOf, uiModeOf, layoutOf } from "./domain/guide";
 import { evaluateSession } from "./domain/rules";
 import { antiTilt } from "./domain/tilt";
 import { exportDurable } from "./domain/schema";
@@ -138,21 +138,23 @@ export default function App() {
   }, []);
 
   const equity = equityUsd(s);
+  const companion = layoutOf(s.settings) === "companion";
 
   return (
-    <div className="term" data-view={view} data-state={session.state} data-focus={focus || undefined}>
+    <div className="term" data-view={view} data-state={session.state} data-focus={(focus && !companion) || undefined} data-layout={layoutOf(s.settings)}>
       <Boundary name="Bara de sus" className="hdr">
         <Header chain={s.chain} natives={s.natives} mode={s.mode} status={dataStatus(s)} liveTick={s.settings.liveTick} focus={focus}
           session={session} now={s.now} cashUsd={s.cashUsd} drawer={drawer} searchRef={searchRef}
           onChain={(chain) => dispatch({ type: "chain", chain })} onPick={pick} onDrawer={toggleDrawer}
           onMode={(mode) => dispatch({ type: "mode", mode })} onLiveTick={(on) => dispatch({ type: "settings", patch: { liveTick: on } })}
           onFocus={() => setFocus((v) => !v)} onReset={() => dispatch({ type: "resetDemo" })}
+          layout={layoutOf(s.settings)} onLayout={(layout) => dispatch({ type: "settings", patch: { layout } })}
           onExport={() => download(`cockpit-demo-${day}.json`, exportDurable(durableOf(s), s.now))}
           onImport={(text) => dispatch({ type: "import", text })}
           onWallet={() => setWalletOpen(true)} onHelp={() => setHelp(true)} />
       </Boundary>
 
-      {!focus && (
+      {!focus && !companion && (
         <Boundary name="Radarul" className="col col-left">
           <RadarColumn chain={s.chain} rules={s.rules} tokens={s.tokens} watchlist={s.watchlist} selectedId={s.selectedId} tracked={s.tracked}
             filters={s.eph.radarFilters} onFilter={(filter) => dispatch({ type: "radarFilter", filter })}
@@ -166,18 +168,28 @@ export default function App() {
           <>
             <Boundary name="Banda tokenului"><TokenStrip token={token} pro={uiModeOf(s.settings) === "pro"} starred={s.watchlist.includes(token.id)} onStar={() => dispatch({ type: "star", token })} /></Boundary>
             <Boundary name="Cele trei răspunsuri"><Answers token={token} checks={buy.checks} risk={buy.risk} tweets={caFeed.rows || j7Tweets.length ? [...j7Tweets, ...(caFeed.rows ?? [])] : null} now={s.now} j7={j7Live} /></Boundary>
-            <div className="chart-wrap">
-              <Boundary name="Graficul"><Chart token={token} trades={s.trades} orders={s.orders} outageUntil={s.eph.outageUntil} /></Boundary>
-              {tilt.active && (
-                <TiltBanner reasons={tilt.reasons} minLabel={`${NATIVE_PRESETS[tokenChain][0]} ${NATIVE[tokenChain].symbol}`}
-                  onMin={() => dispatch({ type: "tilt", act: "minSize" })} onHide={() => dispatch({ type: "tilt", act: "hide" })} />
-              )}
-            </div>
+            {/* Companion: graficul rămâne în terminalul de alături; Anti-Tilt se vede oricum */}
+            {companion ? (
+              tilt.active && (
+                <div className="tilt-companion">
+                  <TiltBanner reasons={tilt.reasons} minLabel={`${NATIVE_PRESETS[tokenChain][0]} ${NATIVE[tokenChain].symbol}`}
+                    onMin={() => dispatch({ type: "tilt", act: "minSize" })} onHide={() => dispatch({ type: "tilt", act: "hide" })} />
+                </div>
+              )
+            ) : (
+              <div className="chart-wrap">
+                <Boundary name="Graficul"><Chart token={token} trades={s.trades} orders={s.orders} outageUntil={s.eph.outageUntil} /></Boundary>
+                {tilt.active && (
+                  <TiltBanner reasons={tilt.reasons} minLabel={`${NATIVE_PRESETS[tokenChain][0]} ${NATIVE[tokenChain].symbol}`}
+                    onMin={() => dispatch({ type: "tilt", act: "minSize" })} onHide={() => dispatch({ type: "tilt", act: "hide" })} />
+                )}
+              </div>
+            )}
           </>
         ) : <p className="empty center">Caută un token (tasta /) sau alege unul din radar.</p>}
         <Boundary name="Pozițiile" className="bottom">
           <BottomPanel token={token} tokens={s.tokens} trades={s.trades} orders={s.orders} alerts={s.alerts} brakeHits={s.brakeHits} brakeLog={s.brakeLog} bankrollUsd={s.bankrollUsd} liveTxs={s.liveTxs} mode={s.mode} pro={uiModeOf(s.settings) === "pro"} onStress={(scenario) => dispatch({ type: "stress", scenario })} onOpenToken={openToken} now={s.now}
-            lab={s.lab} rules={s.rules} settings={s.settings} onLabToggle={(on) => dispatch({ type: "labToggle", on })}
+            lab={s.lab} rules={s.rules} settings={s.settings} onLabToggle={(on) => dispatch({ type: "labToggle", on })} companion={companion}
             onLabApply={(id) => dispatch({ type: "labApply", id })} onLabUndo={() => dispatch({ type: "labUndo" })}
             sellConfirm={s.eph.sellConfirm}
             onSell={(id, pct, confirmed) => dispatch({ type: "sell", tradeId: id, pct, confirmed })}
@@ -217,7 +229,7 @@ export default function App() {
                 )}
                 detailsOpen={details} onDetails={setDetails} />
             </Boundary>
-            {!focus && (
+            {(!focus || companion) && (
               <Boundary name="Feed-ul X" className="xfeed">
                 <XFeed token={token} others={others} caFeed={caFeed} query={s.eph.xQuery} now={s.now}
                   onQuery={(q) => dispatch({ type: "xQuery", q })} onQuickBuy={quickBuy} onOpenToken={openToken}

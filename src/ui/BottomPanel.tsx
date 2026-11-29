@@ -40,6 +40,8 @@ interface Props {
   onLabToggle: (on: boolean) => void;
   onLabApply: (id: string) => void;
   onLabUndo: () => void;
+  /** Companion: fără tab-urile de piață (Tranzacții, Holderi) */
+  companion?: boolean;
   /** selectează un token (OG-ul unei clone), fără să cumpere */
   onOpenToken: (ca: string, chain?: Chain) => void;
   now: number;
@@ -277,21 +279,23 @@ export function BottomPanel(p: Props) {
     ["alerte", "Alerte & Auto-2x", p.alerts.filter((a) => !a.firedAt && a.tokenId === p.token?.id).length],
     ["tranzactii", "Tranzacții"], ["holderi", "Holderi"],
   ];
+  const shownTabs = p.companion ? tabs.filter(([k]) => k !== "tranzactii" && k !== "holderi") : tabs;
+  const active: Tab = shownTabs.some(([k]) => k === tab) ? tab : "pozitii";
   return (
     <section className="bottom" aria-label="Poziții și activitate">
       <div className="tabs bottom-tabs" role="tablist">
-        {tabs.map(([k, l, n]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}{n ? <span className="count num">{n}</span> : null}</button>
+        {shownTabs.map(([k, l, n]) => (
+          <button key={k} role="tab" aria-selected={active === k} onClick={() => setTab(k)}>{l}{n ? <span className="count num">{n}</span> : null}</button>
         ))}
       </div>
       <div className="bottom-body">
-        {tab === "pozitii" && <Positions {...p} />}
-        {tab === "istoric" && <History {...p} />}
-        {tab === "validare" && <ValidationTab {...p} />}
-        {tab === "trap" && (p.token ? <TrapPanel token={p.token} onOpenToken={p.onOpenToken} /> : <p className="empty">Alege un token.</p>)}
-        {tab === "alerte" && <AutoAlerts {...p} />}
-        {tab === "tranzactii" && (p.token ? <TapeTable token={p.token} /> : <p className="empty">Alege un token.</p>)}
-        {tab === "holderi" && (p.token ? <Holders token={p.token} /> : <p className="empty">Alege un token.</p>)}
+        {active === "pozitii" && <Positions {...p} />}
+        {active === "istoric" && <History {...p} />}
+        {active === "validare" && <ValidationTab {...p} />}
+        {active === "trap" && (p.token ? <TrapPanel token={p.token} onOpenToken={p.onOpenToken} /> : <p className="empty">Alege un token.</p>)}
+        {active === "alerte" && <AutoAlerts {...p} />}
+        {active === "tranzactii" && (p.token ? <TapeTable token={p.token} /> : <p className="empty">Alege un token.</p>)}
+        {active === "holderi" && (p.token ? <Holders token={p.token} /> : <p className="empty">Alege un token.</p>)}
       </div>
     </section>
   );

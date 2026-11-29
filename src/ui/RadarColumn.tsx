@@ -183,8 +183,10 @@ export function RadarColumn(p: Props) {
             ))}
           </div>
           {tab !== "watch" && view.hiddenByRules > 0 && (
-            <button className="tlist-foot" onClick={() => setHideBlocked((v) => !v)} aria-pressed={!hideBlocked}>
+            <button className="tlist-foot" onClick={() => setHideBlocked((v) => !v)} aria-pressed={!hideBlocked}
+              title={`Filtrate pentru că încalcă o regulă critică:\n${view.hiddenReasons.map((r) => `• ${r.label} — ${r.n}`).join("\n")}`}>
               {hideBlocked ? `${view.hiddenByRules} ascunse de reguli · arată` : `ascunde ${view.hiddenByRules} care încalcă reguli`}
+              {view.hiddenReasons[0] && <span className="dim foot-why"> · mai ales {view.hiddenReasons[0].label.split(/ [≥≤]/)[0].toLowerCase()} ({view.hiddenReasons[0].n})</span>}
             </button>
           )}
         </>

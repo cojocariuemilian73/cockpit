@@ -40,6 +40,17 @@ export function traction(t: Token): Traction {
   return { buys: x.buys, sells: x.sells, buyShare: share, label: "Echilibru", tone: "neutral" };
 }
 
+/** Mișcare bruscă în 5 minute: un indicator lângă tracțiune, ca graficul și eticheta să nu se contrazică. */
+export const SUDDEN_PCT = 10;
+export function suddenMove(t: Token): { dir: "up" | "down"; pct: number; conflict: boolean } | null {
+  const m = t.change5mPct;
+  if (typeof m !== "number" || !Number.isFinite(m) || Math.abs(m) < SUDDEN_PCT) return null;
+  const tr = traction(t);
+  // contradicție: prețul cade deși cumpărătorii domină (sau invers)
+  const conflict = (m < 0 && tr.tone === "pos") || (m > 0 && tr.tone === "neg");
+  return { dir: m > 0 ? "up" : "down", pct: m, conflict };
+}
+
 // ---------- semnalul X ----------
 
 export interface XSignal { label: "Puternic" | "Moderat" | "Slab" | "Liniște"; mentions: number; kols: number; demo: boolean }
@@ -75,13 +86,27 @@ export function passesFilter(t: Token, f: RadarFilter): boolean {
   }
 }
 
-export interface RadarView { shown: Token[]; hiddenByRules: number; total: number }
+export interface RadarView {
+  shown: Token[];
+  hiddenByRules: number;
+  total: number;
+  /** de ce sunt ascunse: regula încălcată → câte tokenuri, cele mai dese primele */
+  hiddenReasons: { label: string; n: number }[];
+}
 
 export function filterTokens(list: Token[], filters: RadarFilter[], rules: Rule[], hideBlocked: boolean): RadarView {
   const visible = list.filter((t) => filters.every((f) => passesFilter(t, f)));
-  const blocked = new Set(visible.filter((t) => evaluateToken(t, rules).some((c) => c.status === "fail")).map((t) => t.id));
+  const blocked = new Set<string>();
+  const why = new Map<string, number>();
+  for (const t of visible) {
+    const fails = evaluateToken(t, rules).filter((c) => c.status === "fail");
+    if (!fails.length) continue;
+    blocked.add(t.id);
+    for (const c of fails) why.set(c.label, (why.get(c.label) ?? 0) + 1);
+  }
   const shown = hideBlocked ? visible.filter((t) => !blocked.has(t.id)) : visible;
-  return { shown, hiddenByRules: blocked.size, total: list.length };
+  const hiddenReasons = [...why.entries()].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+  return { shown, hiddenByRules: blocked.size, total: list.length, hiddenReasons };
 }
 
 // ---------- Istoric & Lecții ----------

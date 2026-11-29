@@ -5,13 +5,10 @@ import { NA, UNAVAILABLE } from "../domain/labels";
 import { fmtMetric } from "../domain/rules";
 import { trapBadge } from "./TrapPanel";
 import { trapCheck } from "../domain/trap";
+import { copyText, exactPrice, fmtPrice } from "../domain/format";
 
-export function fmtPrice(p: number) {
-  if (!Number.isFinite(p) || p <= 0) return NA;
-  if (p >= 1) return `$${p.toLocaleString("en-US", { maximumFractionDigits: 4 })}`;
-  const zeros = Math.max(0, -Math.floor(Math.log10(p)) - 1);
-  return `$${p.toFixed(Math.min(12, zeros + 4))}`;
-}
+/** Prețul lizibil (zerourile lungi în indice: $0.0₇4123); implementarea e în domain/format. */
+export { fmtPrice };
 
 /** Logo-ul tokenului sau inițialele, pe un cerc nuanțat din adresă (fără imagini lipsă rupte). */
 export function TokenLogo({ token, size = 28 }: { token: Token; size?: number }) {
@@ -47,12 +44,12 @@ const money = (v?: number) => (v === undefined ? NA : fmtMetric("liquidityUsd", 
 
 export function TokenStrip({ token, pro = false, starred, onStar }: { token: Token; pro?: boolean; starred: boolean; onStar: () => void }) {
   const [copied, setCopied] = useState(false);
+  // doar copiere în clipboard: nicio execuție, nicio legătură cu alte site-uri
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(token.ca);
+    if (await copyText(token.ca, navigator.clipboard)) {
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1200);
-    } catch { /* clipboard indisponibil */ }
+      window.setTimeout(() => setCopied(false), 1400);
+    }
   }
   const top10 = token.metrics.top10Pct;
   const lp = token.rug?.lpLockedPct;
@@ -74,12 +71,13 @@ export function TokenStrip({ token, pro = false, starred, onStar }: { token: Tok
           <b>{token.symbol}</b><span className="dim ell">{token.name}</span>
           <button className={`star ${starred ? "on" : ""}`} onClick={onStar} aria-pressed={starred} aria-label={starred ? "Scoate din Watchlist" : "Adaugă în Watchlist"}><Star size={13} strokeWidth={1.9} /></button>
         </div>
-        <button className={`ca ${copied ? "copied" : ""}`} onClick={copy} title="Copiază adresa contractului">
+        <button className={`ca ${copied ? "copied" : ""}`} onClick={copy} title={`Copiază CA-ul: ${token.ca}`} aria-label={copied ? "CA copiat" : "Copiază CA-ul"}>
           <span className="num">{token.ca.slice(0, 5)}…{token.ca.slice(-4)}</span>
-          {copied ? <><CheckIcon size={11} strokeWidth={2.5} /> copiat</> : <Copy size={11} strokeWidth={2} />}
+          {copied ? <><CheckIcon size={11} strokeWidth={2.5} /> Copiat</> : <Copy size={11} strokeWidth={2} />}
+          <span className="sr-only" aria-live="polite">{copied ? "CA copiat în clipboard" : ""}</span>
         </button>
       </div>
-      <div className="strip-price num">{fmtPrice(token.priceUsd)}</div>
+      <div className="strip-price num" title={exactPrice(token.priceUsd)}>{fmtPrice(token.priceUsd)}</div>
       <dl className="strip-stats">
         <div><dt>MC</dt><dd className="num">{money(token.metrics.mcapUsd)}</dd></div>
         <div><dt>Liq</dt><dd className="num">{money(token.metrics.liquidityUsd)}</dd></div>
@@ -96,6 +94,7 @@ export function TokenStrip({ token, pro = false, starred, onStar }: { token: Tok
         {known.map((b) => <Badge key={b.key} ok={b.ok} label={b.label} title={b.title} />)}
         {missing.length > 0 && <span className="sbadge sbadge-unk" title={`${UNAVAILABLE}: ${missing.join(", ")}`}>N/A ×{missing.length}</span>}
         <TrapBadge token={token} />
+        {(token.trap?.xReused ?? 0) > 0 && <span className="sbadge sbadge-bad" title="Același link X a mai apărut pe alt token (J7 / Trap Check)">X refolosit</span>}
         {token.rug && <Badge ok={token.rug.score < 5} label={`RC ${token.rug.score}/10`} title={`RugCheck: ${token.rug.risks.map((r) => r.name).join(", ") || "fără riscuri"}`} />}
         {token.socials?.x && <a className="sbadge sbadge-link" href={token.socials.x} target="_blank" rel="noreferrer noopener">X <ExternalLink size={10} strokeWidth={2} /></a>}
         {token.source === "mock" && <span className="sbadge sbadge-unk">Demo</span>}

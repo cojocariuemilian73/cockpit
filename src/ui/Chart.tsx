@@ -5,6 +5,7 @@ import type { Candle, LimitOrder, Token, Trade } from "../domain/types";
 import { marketData, type Timeframe } from "../data/market";
 import { avgEntry, stopPrice, tpPrice } from "../execution/executor";
 import { fmtPrice } from "./TokenStrip";
+import { compactPrice } from "../domain/format";
 import { chartView, geometry, type Fetch, type Mark, type Pt } from "./chartModel";
 
 const TFS: Timeframe[] = ["1m", "5m", "15m", "1h"];
@@ -16,7 +17,7 @@ const css = (v: string) => getComputedStyle(document.documentElement).getPropert
 
 function precision(p: number) {
   if (!(p > 0) || p >= 1) return 4;
-  return Math.min(12, Math.max(4, -Math.floor(Math.log10(p)) + 3));
+  return Math.min(16, Math.max(4, -Math.floor(Math.log10(p)) + 3));
 }
 
 type Lib = typeof import("lightweight-charts");
@@ -120,7 +121,7 @@ export function Chart({ token, trades, orders, outageUntil = 0 }: { token: Token
     if (!s || !data.length) return;
     const p = precision(data[data.length - 1].close);
     // prețul nu poate fi negativ: axa nu afișează niciodată „-0.000”
-    s.applyOptions({ priceFormat: { type: "custom", minMove: 10 ** -p, formatter: (v: number) => Math.max(0, v).toFixed(p) } });
+    s.applyOptions({ priceFormat: { type: "custom", minMove: 10 ** -p, formatter: (v: number) => (v > 0 ? compactPrice(v) : "0") } });
     s.setData(data.map((d) => ({ ...d, time: d.time as UTCTimestamp })));
   }, [data, lib]);
 

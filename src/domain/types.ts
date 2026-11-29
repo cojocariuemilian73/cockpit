@@ -201,6 +201,8 @@ export interface Settings {
   orderTtlMin: number;
   /** Ghidat (implicit) sau Pro: schimbă prezentarea și viteza, nu regulile */
   uiMode?: "ghidat" | "pro";
+  /** Complet (trei coloane, grafic) sau Companion (o coloană îngustă lângă alt terminal: frână, J7, validare) */
+  layout?: "complet" | "companion";
   /** presete de sumă fixe în moneda nativă (implicit) sau în % din capital */
   sizeMode?: "fix" | "pct";
 }

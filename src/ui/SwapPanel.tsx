@@ -227,7 +227,11 @@ export function SwapPanel(p: Props) {
               </div>
             ) : (
               <ol className="steps" aria-label="Pașii intrării">
-                {steps.map((st, i) => <li key={st.key} className={st.ok ? "ok" : ""} title={st.ok ? "în regulă" : "de rezolvat"}><span className="num">{i + 1}</span>{st.label}</li>)}
+                {steps.map((st, i) => (
+                  <li key={st.key} className={`st-${st.state}`} title={`${st.label}: ${st.hint}`} aria-label={`${st.label}: ${st.state === "ok" ? "îndeplinit" : st.state === "warn" ? "atenție" : "blochează"}, ${st.hint}`}>
+                    <span className="num" aria-hidden>{st.state === "ok" ? "✓" : st.state === "warn" ? "!" : "×"}</span>{st.label}
+                  </li>
+                ))}
               </ol>
             )}
             {limit && (

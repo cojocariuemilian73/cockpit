@@ -80,7 +80,7 @@ const token = obj({
 const settings = obj({
   preset: oneOf("turbo", "normal", "safe", "advanced"), slippageBps: num, priorityFeeSol: num, spikePct: num, burstMax: num, burstWindowMin: num,
   tiltLosses: num, staleSec: num, requotePct: num, bigPositionPct: num, liveTick: bool, notifications: bool, orderTtlMin: num,
-  uiMode: opt(oneOf("ghidat", "pro")), sizeMode: opt(oneOf("fix", "pct")), spikeBlock: opt(bool), trapNaMax: opt(num),
+  uiMode: opt(oneOf("ghidat", "pro")), sizeMode: opt(oneOf("fix", "pct")), spikeBlock: opt(bool), trapNaMax: opt(num), layout: opt(oneOf("complet", "companion")),
 });
 
 const durable = obj({

@@ -9,6 +9,12 @@ export type UiMode = "ghidat" | "pro";
 export type SizeMode = "fix" | "pct";
 
 export const uiModeOf = (s: Pick<Settings, "uiMode">): UiMode => s.uiMode ?? "ghidat";
+
+export type LayoutMode = "complet" | "companion";
+/** Complet e implicit; Companion schimbă doar ce se vede, nu regulile, frâna sau registrul. */
+export const layoutOf = (s: Pick<Settings, "layout">): LayoutMode => s.layout ?? "complet";
+/** Tab-urile de piață pe care Companion le lasă terminalului de alături (Axiom etc.). */
+export const COMPANION_HIDDEN_TABS = ["tranzactii", "holderi"] as const;
 export const sizeModeOf = (s: Pick<Settings, "sizeMode">): SizeMode => s.sizeMode ?? "fix";
 
 /** În Ghidat sunt doar presetările prudente; Turbo și Advanced sunt în Pro. */
@@ -34,20 +40,49 @@ export function amountPresets(mode: SizeMode, fixed: number[], bankrollUsd: numb
   });
 }
 
-export interface GuideStep { key: "contract" | "lichiditate" | "marime" | "teza" | "frana"; label: string; ok: boolean }
+export interface GuideStep {
+  key: "contract" | "lichiditate" | "marime" | "teza" | "frana";
+  label: string;
+  ok: boolean;
+  /** îndeplinit / atenție / blochează */
+  state: StepState;
+  /** ce lipsește, într-o frază scurtă */
+  hint: string;
+}
 
 /** Pașii unei intrări, în ordine. Ghidat îi arată ca listă bifată; Pro nu. */
+/** Starea unui pas: îndeplinit, cere atenție (se poate cumpăra cu confirmare) sau blochează. */
+export type StepState = "ok" | "warn" | "block";
+
 export function guideSteps(view: BuyView, words: number, minWords: number): GuideStep[] {
   const fail = view.checks.some((c) => c.status === "fail");
   const risky = (view.risk?.score ?? 10) >= 7;
   const impact = view.quote.impactPct;
   const d = view.decision;
+  const warnCheck = view.checks.find((c) => c.status === "warn" || c.status === "unknown");
+  const lpOpen = view.checks.find((c) => c.ruleId === "f-lp" && c.status !== "pass");
+  const size = view.quote.sizeUsd;
+  const pct1 = (v: number) => v.toLocaleString("ro-RO", { maximumFractionDigits: 1 });
+  const usd = (v: number) => `$${v.toLocaleString("ro-RO", { maximumFractionDigits: 2 })}`;
+  const step = (key: GuideStep["key"], label: string, state: StepState, hint: string): GuideStep => ({ key, label, ok: state === "ok", state, hint });
   return [
-    { key: "contract", label: "Contract", ok: !fail && !risky },
-    { key: "lichiditate", label: "Lichiditate", ok: impact !== null && impact < 1 },
-    { key: "marime", label: "Mărime", ok: view.quote.sizeUsd > 0 && view.quote.sizeUsd <= view.capUsd + 0.005 },
-    { key: "teza", label: "Teză", ok: words >= minWords },
-    { key: "frana", label: "Frână", ok: d.severity !== "block" },
+    fail ? step("contract", "Contract", "block", view.checks.find((c) => c.status === "fail")!.label)
+      : risky ? step("contract", "Contract", "warn", `risc ${view.risk?.score ?? "N/A"}/10`)
+      : warnCheck ? step("contract", "Contract", "warn", warnCheck.label)
+      : step("contract", "Contract", "ok", "reguli trecute"),
+    impact === null ? step("lichiditate", "Lichiditate", "warn", "lichiditate N/A")
+      : impact >= 3 ? step("lichiditate", "Lichiditate", "block", `impact ${pct1(impact)}%`)
+      : impact >= 1 ? step("lichiditate", "Lichiditate", "warn", `impact ${pct1(impact)}%`)
+      : lpOpen ? step("lichiditate", "Lichiditate", "warn", "LP nears / neblocat")
+      : step("lichiditate", "Lichiditate", "ok", `impact ${pct1(impact)}%`),
+    !(size > 0) ? step("marime", "Mărime", "block", "suma e 0")
+      : size > view.capUsd + 0.005 ? step("marime", "Mărime", "block", `peste plafon: max ${usd(view.capUsd)}`)
+      : step("marime", "Mărime", "ok", `${usd(size)} din max ${usd(view.capUsd)}`),
+    words >= minWords ? step("teza", "Teză", "ok", "teză scrisă")
+      : step("teza", "Teză", "block", `lipsesc ${minWords - words} cuv.`),
+    d.severity === "block" ? step("frana", "Frână", "block", d.facts[0] ?? "blocat")
+      : d.requiresConfirmation ? step("frana", "Frână", "warn", d.facts[0] ?? "cere confirmare")
+      : step("frana", "Frână", "ok", "fără frână"),
   ];
 }
 
