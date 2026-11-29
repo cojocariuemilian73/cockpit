@@ -715,3 +715,25 @@ table.grid td.actions { display: flex; gap: 4px; justify-content: flex-end; alig
 .xtrap-og { color: var(--pass); border-color: transparent; background: var(--pass-bg); }
 .xtrap-clone { color: var(--fail); border-color: transparent; background: var(--fail-bg); }
 @media (max-width: 960px) { .trap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Validarea ta / Laborator Auto-Paper */
+.val-switch { display: flex; gap: 2px; padding: 6px 12px 0; }
+.val-switch button { font-size: 11.5px; padding: 3px 9px; border-radius: 3px; color: var(--text-3); background: none; border: 1px solid transparent; display: inline-flex; align-items: center; gap: 5px; }
+.val-switch button[aria-selected="true"] { color: var(--text); border-color: var(--line-2); }
+.lab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pass); display: inline-block; }
+.lab { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 10px; }
+.lab-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lab-title { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; }
+.lab-toggle { font-size: 11.5px; padding: 3px 10px; border-radius: 3px; border: 1px solid var(--line-2); background: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.lab-toggle.on { color: var(--pass); background: var(--pass-bg); border-color: transparent; }
+.lab-honest { margin: 0; font-size: 11.5px; color: var(--warn); background: var(--warn-bg); padding: 5px 8px; border-radius: 3px; }
+.lab-props { display: flex; flex-direction: column; gap: 6px; }
+.lab-props h4 { margin: 0; font-size: 11.5px; font-weight: 500; color: var(--text-3); }
+.lab-props p { margin: 0; }
+.lab-prop { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font-size: 12px; }
+.lab-undo { font-size: 12px; display: flex; align-items: center; gap: 8px; }
+.lab-log { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; }
+.lab-log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lab-in b { color: var(--pass); }
+.lab-no b { color: var(--warn); }
+@media (max-width: 960px) { .lab-prop { flex-direction: column; align-items: flex-start; } .lab-log li { white-space: normal; } }

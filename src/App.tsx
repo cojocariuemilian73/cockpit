@@ -165,6 +165,8 @@ export default function App() {
         ) : <p className="empty center">Caută un token (tasta /) sau alege unul din radar.</p>}
         <Boundary name="Pozițiile" className="bottom">
           <BottomPanel token={token} tokens={s.tokens} trades={s.trades} orders={s.orders} alerts={s.alerts} brakeHits={s.brakeHits} brakeLog={s.brakeLog} bankrollUsd={s.bankrollUsd} liveTxs={s.liveTxs} mode={s.mode} pro={uiModeOf(s.settings) === "pro"} onStress={(scenario) => dispatch({ type: "stress", scenario })} onOpenToken={openToken} now={s.now}
+            lab={s.lab} rules={s.rules} settings={s.settings} onLabToggle={(on) => dispatch({ type: "labToggle", on })}
+            onLabApply={(id) => dispatch({ type: "labApply", id })} onLabUndo={() => dispatch({ type: "labUndo" })}
             sellConfirm={s.eph.sellConfirm}
             onSell={(id, pct, confirmed) => dispatch({ type: "sell", tradeId: id, pct, confirmed })}
             onCancelSell={() => dispatch({ type: "cancelSell" })}

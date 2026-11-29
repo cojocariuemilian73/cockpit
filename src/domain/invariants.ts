@@ -23,6 +23,12 @@ export function badValues(v: unknown, path = "$", out: string[] = []): string[] 
 export function checkInvariants(d: Durable): string[] {
   const out = badValues(d);
   if (!(d.cashUsd >= 0)) out.push(`balanța DEMO e ${d.cashUsd}`);
+  for (const t of d.lab?.trades ?? []) {
+    if (t.source !== "auto-paper") out.push(`lab ${t.id}: fără eticheta auto-paper`);
+    if (t.remainingQty < 0 || t.remainingQty > t.qty * (1 + 1e-9)) out.push(`lab ${t.id}: cantitate greșită`);
+    if (t.closedAt !== undefined && t.remainingQty !== 0) out.push(`lab ${t.id}: închis cu rest`);
+  }
+  if (d.trades.some((t) => t.source === "auto-paper")) out.push("un caz Auto-Paper a ajuns în registrul utilizatorului");
   let ledger = d.bankrollUsd;
   for (const t of d.trades) {
     const id = `trade ${t.id}`;

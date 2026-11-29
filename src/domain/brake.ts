@@ -138,6 +138,9 @@ export function assessBuy(i: BuyInput): BuyView {
   const unavailable = checks.filter((c) => c.status === "unknown" && !trapOf(c)).map((c) => c.label.split(/ [≥≤]/)[0]);
   // Trap Check: roșu = confirmare cu recomandarea „așteaptă”; avertisment = confirmare; N/A = la datele indisponibile
   const og = t?.trap?.og;
+  const trapNa = trap.filter((x) => x.level === "na").length;
+  if (t && i.settings.trapNaMax !== undefined && trapNa >= i.settings.trapNaMax)
+    add("block", `Trap Check: ${trapNa} din 6 verificări sunt N/A (regula ta: cel mult ${i.settings.trapNaMax - 1}).`, `Trap N/A: ${trapNa}/6`, { kind: "token", text: "Alege un token cu date: prea multe verificări lipsesc." });
   for (const x of trap) {
     if (x.level === "na") { unavailable.push(x.label); continue; }
     if (x.level === "ok" || shown.has(x.fact)) continue;
@@ -149,7 +152,8 @@ export function assessBuy(i: BuyInput): BuyView {
     } else add("caution", `Trap Check: ${x.fact}.`, x.fact, confirm(x.fact.toLowerCase()));
   }
   if (t) {
-    if (move === "spike") add("high", `${pct(m5)} în 5 min (pragul de spike e ${i.settings.spikePct}%). De obicei aici intră ultimii.`, `Spike ${pct(m5)} / 5m`, { kind: "wait", text: "Așteaptă consolidarea sau confirmă riscul." }, true);
+    if (move === "spike" && i.settings.spikeBlock) add("block", `${pct(m5)} în 5 min: regula ta nu intră pe spike.`, `Spike ${pct(m5)} / 5m`, { kind: "wait", text: "Așteaptă consolidarea: intrarea pe spike e blocată." });
+    else if (move === "spike") add("high", `${pct(m5)} în 5 min (pragul de spike e ${i.settings.spikePct}%). De obicei aici intră ultimii.`, `Spike ${pct(m5)} / 5m`, { kind: "wait", text: "Așteaptă consolidarea sau confirmă riscul." }, true);
     if (risk && risk.score >= HIGH_RISK_SCORE) add("high", `Scor de risc ${risk.score}/10: ${risk.reasons.slice(0, 2).join(", ")}.`, `Risc ${risk.score}/10`, confirm(`risc ${risk.score}/10`));
     if (quote.impactPct !== null && quote.impactPct >= IMPACT_HIGH_PCT) add("high", `Ordinul mută prețul cu ~${num(quote.impactPct)}% față de lichiditate.`, `Impact ${num(quote.impactPct)}%`, { kind: "reduce", text: "Redu mărimea: impactul pe lichiditate e mare." });
     else if (quote.impactPct !== null && quote.impactPct >= IMPACT_CAUTION_PCT) add("caution", `Impact ~${num(quote.impactPct)}% față de lichiditate.`, `Impact ${num(quote.impactPct)}%`, confirm(`impact ${num(quote.impactPct)}%`));

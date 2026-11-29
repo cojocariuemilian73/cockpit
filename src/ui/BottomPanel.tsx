@@ -12,6 +12,9 @@ import { Alerts, Holders } from "./Market";
 import { age } from "./RadarColumn";
 import { fmtPrice } from "./TokenStrip";
 import { TrapPanel } from "./TrapPanel";
+import { LabPanel } from "./LabPanel";
+import type { LabState } from "../domain/autoPaper";
+import type { Rule, Settings } from "../domain/types";
 import { trapCheck, trapSummary } from "../domain/trap";
 import type { Chain } from "../domain/types";
 
@@ -31,6 +34,12 @@ interface Props {
   /** mod Pro: Sell 25%, planul de ieșire vizibil pe rând */
   pro: boolean;
   onStress: (k: StressScenario) => void;
+  lab: LabState;
+  rules: Rule[];
+  settings: Settings;
+  onLabToggle: (on: boolean) => void;
+  onLabApply: (id: string) => void;
+  onLabUndo: () => void;
   /** selectează un token (OG-ul unei clone), fără să cumpere */
   onOpenToken: (ca: string, chain?: Chain) => void;
   now: number;
@@ -240,6 +249,25 @@ function AutoAlerts(p: Props) {
   );
 }
 
+/** Validarea ta (cele 50 de cazuri) și, separat, Laboratorul Auto-Paper. Laboratorul nu există în LIVE. */
+function ValidationTab(p: Props) {
+  const [view, setView] = useState<"tu" | "lab">("tu");
+  const lab = view === "lab" && p.mode === "demo";
+  return (
+    <>
+      {p.mode === "demo" && (
+        <div className="val-switch" role="tablist" aria-label="Ce validare">
+          <button role="tab" aria-selected={!lab} onClick={() => setView("tu")}>Validarea ta</button>
+          <button role="tab" aria-selected={lab} onClick={() => setView("lab")}>Laborator Auto-Paper{p.lab.on && <i className="lab-dot" aria-label="pornit" />}</button>
+        </div>
+      )}
+      {lab
+        ? <LabPanel lab={p.lab} rules={p.rules} settings={p.settings} onToggle={p.onLabToggle} onApply={p.onLabApply} onUndo={p.onLabUndo} />
+        : <Validation trades={p.trades} brakeLog={p.brakeLog} bankrollUsd={p.bankrollUsd} mode={p.mode} pro={p.pro} onStress={p.onStress} />}
+    </>
+  );
+}
+
 export function BottomPanel(p: Props) {
   const [tab, setTab] = useState<Tab>("pozitii");
   const openCount = p.trades.filter((t) => t.closedAt === undefined).length + p.orders.filter((o) => o.status === "open").length;
@@ -259,7 +287,7 @@ export function BottomPanel(p: Props) {
       <div className="bottom-body">
         {tab === "pozitii" && <Positions {...p} />}
         {tab === "istoric" && <History {...p} />}
-        {tab === "validare" && <Validation trades={p.trades} brakeLog={p.brakeLog} bankrollUsd={p.bankrollUsd} mode={p.mode} pro={p.pro} onStress={p.onStress} />}
+        {tab === "validare" && <ValidationTab {...p} />}
         {tab === "trap" && (p.token ? <TrapPanel token={p.token} onOpenToken={p.onOpenToken} /> : <p className="empty">Alege un token.</p>)}
         {tab === "alerte" && <AutoAlerts {...p} />}
         {tab === "tranzactii" && (p.token ? <TapeTable token={p.token} /> : <p className="empty">Alege un token.</p>)}

@@ -3,6 +3,7 @@
 import type { Durable } from "./types";
 import { checkInvariants } from "./invariants";
 import { DEFAULT_LIVE } from "./live";
+import { DEFAULT_LAB } from "./labDefaults";
 
 export const SCHEMA = "cockpit.demo";
 export const VERSION = 4;
@@ -60,6 +61,8 @@ const trade = obj({
   openedAt: num, closedAt: opt(num), exitPrice: opt(num), exitReason: opt(oneOf("tp", "sl", "breakeven", "trailing", "timp", "manual", "2x")),
   pnlUsd: opt(num), thesis, checksAtEntry: arr(check), acceptedWarnings: bool, mode: oneOf("paper", "live"),
   auto2x: bool, recovered: opt(obj({ at: num, price: num, usd: num })), entryMove: oneOf("spike", "normal"), brakeReasons: arr(str), note: opt(str), stress: opt(bool),
+  source: opt(oneOf("auto-paper")),
+  labSnap: opt(obj({ move: oneOf("spike", "normal"), liqUsd: opt(num), trapRed: num, trapNa: num, risk: opt(num), severity: oneOf("none", "caution", "high", "block") })),
 });
 
 const token = obj({
@@ -76,7 +79,7 @@ const token = obj({
 const settings = obj({
   preset: oneOf("turbo", "normal", "safe", "advanced"), slippageBps: num, priorityFeeSol: num, spikePct: num, burstMax: num, burstWindowMin: num,
   tiltLosses: num, staleSec: num, requotePct: num, bigPositionPct: num, liveTick: bool, notifications: bool, orderTtlMin: num,
-  uiMode: opt(oneOf("ghidat", "pro")), sizeMode: opt(oneOf("fix", "pct")),
+  uiMode: opt(oneOf("ghidat", "pro")), sizeMode: opt(oneOf("fix", "pct")), spikeBlock: opt(bool), trapNaMax: opt(num),
 });
 
 const durable = obj({
@@ -93,11 +96,16 @@ const durable = obj({
     sentAt: opt(num), sizeUsd: opt(num), proto: opt(trade), tradeId: opt(str), pct: opt(num), reason: opt(oneOf("tp", "sl", "breakeven", "trailing", "timp", "manual", "2x")),
   }))),
   brakeLog: opt(arr(obj({ at: num, symbol: str, move: oneOf("spike", "normal"), sizeUsd: num, outcome: oneOf("blocat", "oprit", "renunțat", "confirmat"), fact: str }))),
+  lab: opt(obj({
+    on: bool, trades: arr(trade), lastScanAt: num, entered: num, refused: num,
+    log: arr(obj({ id: str, at: num, tokenId: str, symbol: str, kind: oneOf("intrat", "refuzat", "închis"), reason: str, snap: any, pnlUsd: opt(num) })),
+    undo: any,
+  })),
 });
 
 /** Câmpurile adăugate după v4 primesc valori implicite: un export vechi rămâne valid. */
-function withDefaults(d: Partial<Durable> & Omit<Durable, "live" | "liveTxs" | "brakeLog">): Durable {
-  return { ...d, live: { ...DEFAULT_LIVE, ...d.live }, liveTxs: d.liveTxs ?? [], brakeLog: d.brakeLog ?? [] };
+function withDefaults(d: Partial<Durable> & Omit<Durable, "live" | "liveTxs" | "brakeLog" | "lab">): Durable {
+  return { ...d, live: { ...DEFAULT_LIVE, ...d.live }, liveTxs: d.liveTxs ?? [], brakeLog: d.brakeLog ?? [], lab: d.lab ?? DEFAULT_LAB };
 }
 
 export type ImportResult = { ok: true; data: Durable } | { ok: false; error: string };
@@ -110,7 +118,7 @@ export function parseImport(text: string): ImportResult {
   if (head.version !== VERSION) return { ok: false, error: `Versiunea ${String(head.version)} nu e suportată (aștept ${VERSION}).` };
   const err = durable(head.data, "data");
   if (err) return { ok: false, error: err };
-  const data = withDefaults(head.data as Partial<Durable> & Omit<Durable, "live" | "liveTxs" | "brakeLog">);
+  const data = withDefaults(head.data as Partial<Durable> & Omit<Durable, "live" | "liveTxs" | "brakeLog" | "lab">);
   const broken = checkInvariants(data);
   if (broken.length) return { ok: false, error: `Date incoerente: ${broken[0]}.` };
   return { ok: true, data };

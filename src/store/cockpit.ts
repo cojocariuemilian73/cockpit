@@ -20,6 +20,7 @@ import type { LivePatch } from "../data/live";
 import { executionPort, swapRequest } from "../execution/port";
 import { setOutage } from "../data/faults";
 import { connectWallet, solBalance } from "../execution/wallet";
+import { DEFAULT_LAB, applyPatch, labProposals, labStep } from "../domain/autoPaper";
 
 export interface Draft {
   side: "buy" | "sell";
@@ -124,6 +125,9 @@ export type Action =
   | { type: "undoReset" }
   | { type: "import"; text: string }
   | { type: "stress"; scenario: StressScenario }
+  | { type: "labToggle"; on: boolean }
+  | { type: "labApply"; id: string }
+  | { type: "labUndo" }
   | { type: "uiMode"; mode: UiMode }
   | { type: "liveMev"; on: boolean }
   | { type: "wallet"; info: WalletInfo }
@@ -157,7 +161,7 @@ const DEFAULT_NATIVES: Record<Chain, number> = { solana: 150, base: 3000, bsc: 6
 const MAX_TOASTS = 4;
 const MAX_TOKENS = 60;
 
-const DURABLE_KEYS = ["mode", "chain", "cashUsd", "bankrollUsd", "rules", "ideas", "trades", "orders", "alerts", "settings", "tokens", "selectedId", "watchlist", "tracked", "brakeHits", "tiltHiddenDay", "live", "liveTxs", "brakeLog"] as const;
+const DURABLE_KEYS = ["mode", "chain", "cashUsd", "bankrollUsd", "rules", "ideas", "trades", "orders", "alerts", "settings", "tokens", "selectedId", "watchlist", "tracked", "brakeHits", "tiltHiddenDay", "live", "liveTxs", "brakeLog", "lab"] as const;
 
 export function durableOf(s: State): Durable {
   const out = {} as Record<string, unknown>;
@@ -187,7 +191,7 @@ export function createState(now: number, seed = 20261127): State {
     trades: [], orders: [], alerts: [],
     settings: DEFAULT_SETTINGS,
     tokens, selectedId: tokens[0].id, watchlist: tokens.map((t) => t.id), tracked: [],
-    brakeHits: 0, tiltHiddenDay: null, live: DEFAULT_LIVE, liveTxs: [], brakeLog: [],
+    brakeHits: 0, tiltHiddenDay: null, live: DEFAULT_LIVE, liveTxs: [], brakeLog: [], lab: DEFAULT_LAB,
     wallet: { status: "disconnected" }, provider: { configured: false, name: "" },
     draft: { side: "buy", amount: "0.5", thesis: "", tag: "narativă", orderType: "market", limitPrice: "", autoTp: true, auto2x: true },
     eph: freshEph(), toasts: [], now, seed, seq: 1, natives: { ...DEFAULT_NATIVES }, feed: { okAt: null, errAt: null },
@@ -271,6 +275,16 @@ function openTrade(s: State, id: string, token: Token, sizeUsd: number, thesis: 
     openedAt: s.now, thesis, checksAtEntry: evaluateToken(token, s.rules), acceptedWarnings: ack, mode: "paper",
     auto2x, entryMove: view.decision.move, brakeReasons: view.decision.reasons.slice(0, 6),
   };
+}
+
+/** Pasul Auto-Paper după fiecare mișcare de preț: doar în DEMO, pe registrul lui. */
+function runLab(s: State, id: (p: string) => string): State {
+  if (!s.lab.on || s.mode !== "demo") return s;
+  const lab = labStep(s.lab, {
+    tokens: s.tokens, rules: s.rules, settings: s.settings, mode: s.mode, now: s.now, day: dayKey(s.now),
+    exec: (c) => execCfg(s, c), makeId: id,
+  });
+  return lab === s.lab ? s : { ...s, lab };
 }
 
 /** Numerarul urmează registrul: intrările scad costul, vânzările adaugă încasarea. Nu coboară sub 0. */
@@ -463,10 +477,10 @@ function step(s: State, a: Action): State {
   switch (a.type) {
     case "tick": {
       const dt = Math.max(0, Math.min(10, a.dtSec));
-      if (!s.settings.liveTick) return settle(s, { ...s, now: a.now }, id);
+      if (!s.settings.liveTick) return runLab(settle(s, { ...s, now: a.now }, id), id);
       const r = seeded(s.seed);
       const tokens = stepDemo(s.tokens, dt, r, a.now);
-      return settle(s, { ...s, now: a.now, tokens, seed: Math.floor(r() * 2 ** 32) }, id);
+      return runLab(settle(s, { ...s, now: a.now, tokens, seed: Math.floor(r() * 2 ** 32) }, id), id);
     }
     case "livePatch": {
       if (!s.settings.liveTick) return s;
@@ -480,7 +494,7 @@ function step(s: State, a: Action): State {
           txns5m: p.txns5m ?? t.txns5m, pairAddress: t.pairAddress ?? p.pairAddress, metrics, socials: p.socials ?? t.socials, imageUrl: t.imageUrl ?? p.imageUrl, updatedAt: s.now,
         };
       });
-      return settle(s, { ...s, tokens }, id);
+      return runLab(settle(s, { ...s, tokens }, id), id);
     }
     case "feed":
       return { ...s, feed: a.ok ? { ...s.feed, okAt: s.now } : { ...s.feed, errAt: s.now } };
@@ -618,7 +632,25 @@ function step(s: State, a: Action): State {
     case "preset":
       return { ...s, settings: a.preset === "advanced" ? { ...s.settings, preset: "advanced" } : { ...s.settings, preset: a.preset, slippageBps: PRESETS[a.preset].slippageBps, priorityFeeSol: PRESETS[a.preset].priorityFeeSol } };
     case "mode":
-      return a.mode === s.mode ? s : { ...s, mode: a.mode, eph: { ...s.eph, confirm: null } };
+      // Auto-Paper nu supraviețuiește trecerii în LIVE: se oprește și rămâne oprit
+      return a.mode === s.mode ? s : { ...s, mode: a.mode, eph: { ...s.eph, confirm: null }, lab: a.mode === "live" && s.lab.on ? { ...s.lab, on: false } : s.lab };
+    case "labToggle":
+      if (s.mode !== "demo" || s.lab.on === a.on) return s;
+      return { ...s, lab: { ...s.lab, on: a.on, lastScanAt: 0 }, toasts: pushToast(s, id("n"), a.on ? "Auto-Paper pornit: intră singur pe hârtie, după regulile active." : "Auto-Paper oprit. Pozițiile lui rămân înghețate până îl pornești.", "info") };
+    case "labApply": {
+      if (s.mode !== "demo") return s;
+      const adv = labProposals(s.lab, s.rules, s.settings);
+      const p = adv.status === "gata" ? adv.proposals.find((x) => x.id === a.id) : undefined;
+      const next = p ? applyPatch(s.rules, s.settings, p.patch) : null;
+      if (!p || !next) return { ...s, toasts: pushToast(s, id("n"), "Propunerea nu mai e valabilă pe cazurile de acum. Nimic schimbat.", "warn") };
+      return { ...s, ...next, lab: { ...s.lab, undo: { label: p.title, rules: s.rules, settings: s.settings } }, toasts: pushToast(s, id("n"), `Regulă aplicată: ${p.title}. O poți anula din Laborator.`, "good") };
+    }
+    case "labUndo": {
+      const u = s.lab.undo;
+      if (!u) return s;
+      const { undo: _drop, ...lab } = s.lab;
+      return { ...s, rules: u.rules, settings: u.settings, lab, toasts: pushToast(s, id("n"), `Anulat: ${u.label}. Regulile sunt ca înainte.`, "info") };
+    }
     case "dismiss":
       return { ...s, toasts: s.toasts.filter((t) => t.id !== a.id) };
     case "natives": {
@@ -643,7 +675,7 @@ function step(s: State, a: Action): State {
     case "resetDemo": {
       const cash = DEMO_SOL * s.natives.solana;
       return {
-        ...s, cashUsd: cash, bankrollUsd: cash, trades: s.trades.filter((t) => t.mode === "live"), orders: [], alerts: [], brakeHits: 0, tiltHiddenDay: null, brakeLog: [],
+        ...s, cashUsd: cash, bankrollUsd: cash, trades: s.trades.filter((t) => t.mode === "live"), orders: [], alerts: [], brakeHits: 0, tiltHiddenDay: null, brakeLog: [], lab: DEFAULT_LAB,
         draft: freshDraft(s.draft), eph: freshEph(durableOf(s)),
         toasts: pushToast({ ...s, toasts: [] }, id("n"), `Demo resetat: ${DEMO_SOL} SOL, fără poziții.`, "info", "undoReset"),
       };

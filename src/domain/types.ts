@@ -1,3 +1,5 @@
+import type { LabSnap, LabState } from "./autoPaper";
+
 // Schema de date. Tot ce e aici e serializabil (localStorage acum, Postgres/Supabase mai târziu).
 
 export type Metric =
@@ -174,6 +176,10 @@ export interface Settings {
   priorityFeeSol: number;
   /** de la ce creștere pe 5 minute mișcarea e „spike” */
   spikePct: number;
+  /** propunere aplicată din Auto-Paper: spike-ul blochează intrarea, nu doar cere confirmare */
+  spikeBlock?: boolean;
+  /** propunere aplicată din Auto-Paper: atâtea verificări Trap Check N/A blochează intrarea */
+  trapNaMax?: number;
   /** Burst Cadence: atâtea intrări în fereastra de minute de mai jos pornesc frâna */
   burstMax: number;
   burstWindowMin: number;
@@ -321,6 +327,10 @@ export interface Trade {
   note?: string;
   /** injectat de un scenariu de stres DEMO: contează pentru Anti-Tilt și sesiune, nu și pentru validare sau lecții */
   stress?: boolean;
+  /** deschis de Auto-Paper Lab: registru separat, nu intră în validarea utilizatorului */
+  source?: "auto-paper";
+  /** ce a văzut laboratorul la intrare */
+  labSnap?: LabSnap;
 }
 
 // ---------- Rezultatul evaluării ----------
@@ -382,4 +392,6 @@ export interface Durable {
   liveTxs: LiveTx[];
   /** ultimele decizii oprite sau ajustate de frână (limitat) */
   brakeLog: BrakeEvent[];
+  /** Auto-Paper Lab: doar DEMO, registru separat */
+  lab: LabState;
 }

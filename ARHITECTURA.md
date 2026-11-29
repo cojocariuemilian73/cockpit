@@ -14,6 +14,8 @@ src/
     labels.ts        etichetele unice: N/A · Date indisponibile · Demo · Fallback local
     live.ts          LIVE pur: liveCapability · liveBuyIssues (gardieni) · reconcile · expireTxs · DEFAULT_LIVE
     guide.ts         Ghidat / Pro: guideSteps, plainWhy (o propoziție simplă pe cauză), amountPresets (fix sau % din capital), holdMs, presetări vizibile
+    autoPaper.ts     Auto-Paper Lab: labStep (runner pur, doar DEMO), labDecide, labReport, labProposals, applyPatch (praguri în LAB)
+    labDefaults.ts   starea implicită a laboratorului (modul fără dependențe, ca schema să nu facă import circular)
     trap.ts          Trap Check: OG/clonă, snipe 30 s, istoric dev, bundle, vârsta wallet-ului dev, X refolosit (pragurile în TRAP)
     validation.ts    edgeReport: ≥ 50 de cazuri DEMO, media fără cele mai bune 3 câștiguri, defalcare pe setup și frână
     journal.ts       setupJournal (spike/normal × mărime × frână, cu deciziile oprite) · brakeImpact
@@ -138,6 +140,26 @@ Comutatorul este lângă BUY / SELL (`settings.uiMode`, implicit Ghidat). Schimb
   - snipe, vârsta wallet-ului dev și X refolosit rămân N/A: nu au sursă gratuită.
 - Stresul „Date lipsă / 429” șterge și Trap Check, iar „Restabilește” îl readuce.
 
+## Auto-Paper Lab
+
+Paper trading automat, **doar în DEMO**, pe un registru separat (`durable.lab`). Numerarul DEMO, trade-urile utilizatorului și cele 50 de cazuri din Validare nu se ating. Invariantul o verifică: niciun trade `source: "auto-paper"` nu poate fi în `trades`.
+
+- **Runner** (`labStep`, rulat după fiecare tick sau patch de preț):
+  - ieșirile folosesc același `applyExitPlan`: 2x Auto-Breakeven, TP, SL / trailing, timp;
+  - la fiecare 20 s evaluează tokenurile în ordinea id-ului;
+  - folosește `assessBuy` cu regulile active, fără cele de sesiune, care țin de comportamentul omului;
+  - refuză orice blocaj și orice semnal roșu din Trap Check;
+  - intră peste avertismente și N/A, ca să le poată măsura;
+  - intră cu 20 $ din 1.000 $ notional, cu cel mult 5 poziții deschise și fără reintrare pe același token timp de 30 min.
+- **Jurnal**: fiecare decizie (intrat / refuzat + motiv / închis + ieșire) se notează cu instantaneul `LabSnap`: spike sau normal, lichiditate, câte semnale Trap roșii și N/A, risc, severitate. Un refuz se notează o singură dată până i se schimbă motivul.
+- **Raport**: aceleași statistici ca Validarea (`edgeReport`), plus rata de refuz a frânei.
+- **Propuneri** (`labProposals`, de la 20 de cazuri închise):
+  - ipoteze: fără spike (`settings.spikeBlock`), lichiditate minimă mai mare (cel mai bun prag dintre 75k–500k), blocaj la ≥ 3 N/A în Trap Check (`settings.trapNaMax`);
+  - o propunere apare doar dacă afectează ≥ 3 cazuri, păstrează ≥ 10 și crește media pe caz;
+  - **Aplică regula** schimbă regulile utilizatorului și păstrează starea dinainte; **Anulează** o readuce.
+- **LIVE**: comutatorul nu există, `labToggle` nu face nimic, trecerea în LIVE oprește laboratorul, iar `labStep` refuză orice pas.
+- **Limite**: hârtie pe date gratuite, fără sandwich și fără alunecarea extremă din congestie. Testul unei propuneri e pe aceleași cazuri pe care s-a găsit tiparul (in-sample).
+
 ## Stres DEMO
 
 Acțiunea `stress` funcționează doar în DEMO; în LIVE nu face nimic, iar butoanele nu apar. Toate scenariile sunt deterministe:
@@ -187,4 +209,4 @@ La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă exi
 - Bundle la lansare: fără sursă gratuită (apare ca N/A). Istoricul dev-ului vine doar când RugCheck îl are.
 - Numerarul DEMO e ținut în $; afișarea în SOL urmează prețul SOL (10 SOL exact la pornire și la Reset).
 
-Pornire: `npm run dev` (port 5190) · teste: `npm test` (131) · publicare: `npm run deploy`.
+Pornire: `npm run dev` (port 5190) · teste: `npm test` (142) · publicare: `npm run deploy`.
