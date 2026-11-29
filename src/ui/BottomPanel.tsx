@@ -11,8 +11,11 @@ import { REASON } from "../store/cockpit";
 import { Alerts, Holders } from "./Market";
 import { age } from "./RadarColumn";
 import { fmtPrice } from "./TokenStrip";
+import { TrapPanel } from "./TrapPanel";
+import { trapCheck, trapSummary } from "../domain/trap";
+import type { Chain } from "../domain/types";
 
-type Tab = "pozitii" | "istoric" | "validare" | "alerte" | "tranzactii" | "holderi";
+type Tab = "pozitii" | "istoric" | "validare" | "trap" | "alerte" | "tranzactii" | "holderi";
 
 interface Props {
   token: Token | null;
@@ -28,6 +31,8 @@ interface Props {
   /** mod Pro: Sell 25%, planul de ieșire vizibil pe rând */
   pro: boolean;
   onStress: (k: StressScenario) => void;
+  /** selectează un token (OG-ul unei clone), fără să cumpere */
+  onOpenToken: (ca: string, chain?: Chain) => void;
   now: number;
   sellConfirm: string | null;
   onSell: (id: string, pct: number, confirmed?: boolean) => void;
@@ -240,7 +245,7 @@ export function BottomPanel(p: Props) {
   const openCount = p.trades.filter((t) => t.closedAt === undefined).length + p.orders.filter((o) => o.status === "open").length;
   const closed = p.trades.filter((t) => t.closedAt !== undefined).length;
   const tabs: [Tab, string, number?][] = [
-    ["pozitii", "Poziții Active", openCount], ["istoric", "Istoric & Lecții", closed], ["validare", "Validare"],
+    ["pozitii", "Poziții Active", openCount], ["istoric", "Istoric & Lecții", closed], ["validare", "Validare"], ["trap", "Trap Check", p.token ? trapSummary(trapCheck(p.token)).red : 0],
     ["alerte", "Alerte & Auto-2x", p.alerts.filter((a) => !a.firedAt && a.tokenId === p.token?.id).length],
     ["tranzactii", "Tranzacții"], ["holderi", "Holderi"],
   ];
@@ -255,6 +260,7 @@ export function BottomPanel(p: Props) {
         {tab === "pozitii" && <Positions {...p} />}
         {tab === "istoric" && <History {...p} />}
         {tab === "validare" && <Validation trades={p.trades} brakeLog={p.brakeLog} bankrollUsd={p.bankrollUsd} mode={p.mode} pro={p.pro} onStress={p.onStress} />}
+        {tab === "trap" && (p.token ? <TrapPanel token={p.token} onOpenToken={p.onOpenToken} /> : <p className="empty">Alege un token.</p>)}
         {tab === "alerte" && <AutoAlerts {...p} />}
         {tab === "tranzactii" && (p.token ? <TapeTable token={p.token} /> : <p className="empty">Alege un token.</p>)}
         {tab === "holderi" && (p.token ? <Holders token={p.token} /> : <p className="empty">Alege un token.</p>)}

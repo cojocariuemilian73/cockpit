@@ -235,6 +235,7 @@ input[type="number"] { -moz-appearance: textfield; }
 .sbadge { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px; border-radius: 3px; font-size: 11px; font-weight: 500; border: 1px solid transparent; text-decoration: none; white-space: nowrap; }
 .sbadge-ok { color: var(--pass); background: var(--pass-bg); }
 .sbadge-bad { color: var(--fail); background: var(--fail-bg); }
+.sbadge-warn { color: var(--warn); background: var(--warn-bg); }
 .sbadge-unk { color: var(--text-3); border-color: var(--line-2); border-style: dashed; }
 .sbadge-link { color: var(--text-2); border-color: var(--line-2); }
 .sbadge-link:hover { color: var(--text); }
@@ -693,3 +694,24 @@ table.grid td.actions { display: flex; gap: 4px; justify-content: flex-end; alig
 .legs-inline .leg-oprit { color: var(--text-3); text-decoration: line-through; }
 .edge-split .split-head td { padding-top: 8px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
 .amts:has(.amt-mode) { grid-template-columns: repeat(4, 1fr) auto; }
+
+/* Trap Check: patru coloane pe desktop, fără scroll; două pe mobil */
+.trap { padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+.trap-head { display: flex; align-items: center; gap: 10px; font-size: 12px; flex-wrap: wrap; }
+.trap-head .btn { margin-left: auto; }
+.trap-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.trap-col { border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; min-width: 0; }
+.trap-col h4 { margin: 0 0 4px; font-size: 11px; font-weight: 500; color: var(--text-3); display: flex; justify-content: space-between; }
+.trap-col ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.trap-col li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trap-col p { margin: 0; font-size: 12px; }
+.trap-col.red { border-color: rgba(255, 92, 92, 0.35); }
+.trap-col.red h4, .trap-col.red li { color: var(--fail); }
+.trap-col.warn h4, .trap-col.warn li { color: var(--warn); }
+.trap-col.ok h4 { color: var(--pass); }
+.trap-col.na { border-style: dashed; }
+.trap-col.na li { color: var(--text-3); }
+.xtrap { font-size: 10.5px; border-radius: 3px; padding: 0 4px; border: 1px solid var(--line-2); color: var(--text-3); white-space: nowrap; }
+.xtrap-og { color: var(--pass); border-color: transparent; background: var(--pass-bg); }
+.xtrap-clone { color: var(--fail); border-color: transparent; background: var(--fail-bg); }
+@media (max-width: 960px) { .trap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

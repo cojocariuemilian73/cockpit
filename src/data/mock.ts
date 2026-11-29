@@ -15,8 +15,8 @@ function fakeCa(seed: number) {
 // volatilitate pe secundă, per token (date mock)
 const VOL: Record<string, number> = {};
 
-function make(sym: string, name: string, price: number, vol: number, t: Omit<Token, "id" | "ca" | "chain" | "symbol" | "name" | "priceUsd" | "source" | "updatedAt">): Token {
-  const ca = fakeCa(hash(sym));
+function make(sym: string, name: string, price: number, vol: number, t: Omit<Token, "id" | "ca" | "chain" | "symbol" | "name" | "priceUsd" | "source" | "updatedAt">, key = sym): Token {
+  const ca = fakeCa(hash(key));
   VOL[ca] = vol;
   return { id: ca, ca, chain: "solana", symbol: sym, name, priceUsd: price, source: "mock", updatedAt: 0, ...t };
 }
@@ -27,27 +27,48 @@ function withInsiders(m: Token["metrics"]): Token["metrics"] {
   return { ...m, insiderPct: Math.round(b * 0.9 + (m.top10Pct ?? 0) * 0.2), devDead: b > 20 ? 4 : b > 10 ? 1 : 0 };
 }
 
+/** Trap Check demo, derivat tot din bundle (fără apeluri noi la generator). */
+function withTrap(m: Token["metrics"]): NonNullable<Token["trap"]> {
+  const b = m.bundlePct ?? 0;
+  return {
+    devCoins: b > 20 ? 5 : b > 10 ? 2 : 0, devAgeH: b > 20 ? 8 : 500, clone: false, xReused: b > 25 ? 1 : 0,
+    sniped30sPct: Math.round(b * 1.5), sniped30sWallets: Math.round(b / 4) + 1, bundleWallets: Math.round(b / 5) + 1, source: "demo",
+  };
+}
+
+const PUFF_CA = fakeCa(hash("PUFF"));
+
 const WATCH: Token[] = [
   make("PUFF", "Puff the Dragon", 0.001284, 0.012, {
     change1hPct: 6.4, change5mPct: 0.8, volume1hUsd: 96_000, txns5m: { buys: 84, sells: 52 }, socials: { x: "https://x.com/demo" },
     metrics: { liquidityUsd: 182_000, mcapUsd: 1_420_000, ageMin: 380, holders: 2840, top10Pct: 18, devHoldPct: 0, bundlePct: 3, insiderPct: 2, devDead: 0, buyRatioPct: 61 },
     flags: { mintRenounced: true, freezeRenounced: true, lpBurned: true },
+    trap: { devCoins: 0, devAgeH: 1200, clone: false, xReused: 0, sniped30sPct: 4, sniped30sWallets: 3, bundleWallets: 1, source: "demo" },
   }),
   make("GRUB", "Grub", 0.000261, 0.02, {
     change1hPct: 38.2, change5mPct: 12, volume1hUsd: 41_000, txns5m: { buys: 61, sells: 47 }, socials: { telegram: "https://t.me/demo" },
     metrics: { liquidityUsd: 64_000, mcapUsd: 260_000, ageMin: 22, holders: 610, top10Pct: 34, devHoldPct: 2.5, bundlePct: 9, insiderPct: 8, devDead: 1, buyRatioPct: 55 },
     flags: { mintRenounced: true, freezeRenounced: true, lpBurned: false },
+    trap: { devCoins: 2, devAgeH: 300, clone: false, xReused: 0, sniped30sPct: 18, sniped30sWallets: 7, bundleWallets: 2, source: "demo" },
   }),
   make("ZAPZ", "Zapzeke", 0.0000418, 0.035, {
     change1hPct: 212, change5mPct: 240, volume1hUsd: 58_000, txns5m: { buys: 190, sells: 41 },
     metrics: { liquidityUsd: 12_400, mcapUsd: 41_800, ageMin: 9, holders: 140, top10Pct: 58, devHoldPct: 11, bundlePct: 27, insiderPct: 34, devDead: 6, buyRatioPct: 72 },
     flags: { mintRenounced: true, freezeRenounced: false, lpBurned: false },
+    trap: { devCoins: 6, devAgeH: 5, clone: false, xReused: 1, sniped30sPct: 61, sniped30sWallets: 8, bundleWallets: 6, source: "demo" },
   }),
   make("OTTO", "Otto the Otter", 0.00733, 0.015, {
     change1hPct: -4.1, change5mPct: -0.6, volume1hUsd: 23_000, txns5m: { buys: 22, sells: 35 }, socials: { x: "https://x.com/demo" },
     metrics: { liquidityUsd: 96_000, mcapUsd: 7_330_000, ageMin: 2900, top10Pct: 22, devHoldPct: 0, buyRatioPct: 48 },
     flags: { mintRenounced: true, freezeRenounced: true },
   }),
+  // clona demo: același nume și simbol ca PUFF, lansată după; Trap Check trimite la OG
+  make("PUFF", "Puff the Dragon", 0.0000921, 0.04, {
+    change1hPct: 148, change5mPct: 36, volume1hUsd: 31_000, txns5m: { buys: 160, sells: 38 }, socials: { x: "https://x.com/demo" },
+    metrics: { liquidityUsd: 21_000, mcapUsd: 92_000, ageMin: 14, holders: 210, top10Pct: 44, devHoldPct: 4, bundlePct: 22, insiderPct: 29, devDead: 8, buyRatioPct: 70 },
+    flags: { mintRenounced: true, freezeRenounced: true, lpBurned: false },
+    trap: { devCoins: 9, devAgeH: 3, clone: true, og: { symbol: "PUFF", ca: PUFF_CA, chain: "solana" }, xReused: 2, sniped30sPct: 44, sniped30sWallets: 11, bundleWallets: 5, source: "demo" },
+  }, "PUFF-clone"),
 ];
 
 
@@ -64,7 +85,7 @@ export const mockSource = {
     const sym = Array.from({ length: 4 }, () => "ABCDEFGHKLMNPRSTVWZ"[Math.floor(r() * 19)]).join("");
     const liq = Math.round(5_000 + r() * 200_000);
     VOL[clean] = 0.01 + r() * 0.03;
-    return {
+    const made: Token = {
       id: clean, ca: clean, chain: "solana", symbol: sym, name: `Token ${sym}`,
       priceUsd: +(0.00001 + r() * 0.01).toPrecision(4), change1hPct: Math.round((r() * 160 - 40) * 10) / 10,
       metrics: withInsiders({
@@ -76,6 +97,7 @@ export const mockSource = {
       txns5m: { buys: Math.round(5 + r() * 120), sells: Math.round(5 + r() * 100) },
       source: "mock", updatedAt: now,
     };
+    return { ...made, trap: withTrap(made.metrics) };
   },
   /** Un pas de piață demo: mers aleator lognormal, din generatorul primit (fără Math.random). */
   step(tokens: Token[], dtSec: number, r: Rng, now: number): Token[] {

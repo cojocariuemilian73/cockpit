@@ -3,6 +3,8 @@ import { Copy, Check as CheckIcon, ExternalLink, Star } from "lucide-react";
 import type { Token } from "../domain/types";
 import { NA, UNAVAILABLE } from "../domain/labels";
 import { fmtMetric } from "../domain/rules";
+import { trapBadge } from "./TrapPanel";
+import { trapCheck } from "../domain/trap";
 
 export function fmtPrice(p: number) {
   if (!Number.isFinite(p) || p <= 0) return NA;
@@ -23,6 +25,13 @@ export function TokenLogo({ token, size = 28 }: { token: Token; size?: number })
       {token.symbol.slice(0, 2).toUpperCase()}
     </span>
   );
+}
+
+function TrapBadge({ token }: { token: Token }) {
+  const b = trapBadge(token);
+  const cls = b.tone === "bad" ? "bad" : b.tone === "good" ? "ok" : b.tone === "warn" ? "warn" : "unk";
+  const facts = trapCheck(token).filter((i) => i.level === "red" || i.level === "warn").map((i) => i.fact).join(" · ");
+  return <span className={`sbadge sbadge-${cls}`} title={facts || (b.tone === "na" ? UNAVAILABLE : "Trap Check fără semnale")}>{b.text}</span>;
 }
 
 function Badge({ ok, label, title }: { ok: boolean | undefined; label: string | [string, string, string]; title?: string }) {
@@ -79,6 +88,7 @@ export function TokenStrip({ token, pro = false, starred, onStar }: { token: Tok
         <Badge ok={token.flags.lpBurned} label={lp !== undefined ? `LP ${Math.round(lp)}% blocat` : ["LP burned", "LP neblocat", "LP N/A"]} title={lp !== undefined ? `LP blocat/ars: ${lp.toFixed(1)}%` : undefined} />
         <Badge ok={top10 === undefined ? undefined : top10 < 30} label={top10 !== undefined ? `Top10 ${top10.toFixed(0)}%` : "Top10 N/A"} />
         <Badge ok={ins === undefined ? undefined : ins <= 20} label={ins !== undefined ? `Insideri ${Math.round(ins)}%` : "Insideri N/A"} title={ins !== undefined ? "Cât dețin portofelele legate între ele (RugCheck)" : undefined} />
+        <TrapBadge token={token} />
         {token.rug && <Badge ok={token.rug.score < 5} label={`RC ${token.rug.score}/10`} title={`RugCheck: ${token.rug.risks.map((r) => r.name).join(", ") || "fără riscuri"}`} />}
         {token.socials?.x && <a className="sbadge sbadge-link" href={token.socials.x} target="_blank" rel="noreferrer noopener">X <ExternalLink size={10} strokeWidth={2} /></a>}
         {token.source === "mock" && <span className="sbadge sbadge-unk">Demo</span>}

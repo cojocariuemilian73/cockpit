@@ -36,10 +36,27 @@ function Avatar({ seed }: { seed: string }) {
 }
 
 /** Feed X pentru tokenul curent. Quick Buy doar încarcă tokenul și precompletează suma: cumpărarea trece tot prin frână. */
-export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy }: {
+/** OG / Clonă / N/A pentru contractul dintr-o postare, din Trap Check-ul tokenului cunoscut. */
+function ogTag(tok: Token | undefined) {
+  if (!tok || tok.trap?.clone === undefined) return { cls: "na", text: "OG/clonă N/A" };
+  return tok.trap.clone ? { cls: "clone", text: "Clonă" } : { cls: "og", text: "OG" };
+}
+
+/** Câte minute după lansarea tokenului a apărut postarea; null fără vârstă. */
+function sinceLaunch(tok: Token | undefined, ts: number, now: number): string | null {
+  const a = tok?.metrics.ageMin;
+  if (typeof a !== "number" || !Number.isFinite(a)) return null;
+  const m = Math.round((ts - (now - a * 60_000)) / 60_000);
+  return m < 0 ? "înainte de lansare" : `+${age(m)} de la lansare`;
+}
+
+export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy, onOpenToken }: {
   token: Token; others: Token[]; caFeed: FeedState; query: string; now: number;
   onQuery: (q: string) => void; onQuickBuy: (ca: string, chain: Tweet["chain"]) => void;
+  /** doar selectează OG-ul, nu cumpără */
+  onOpenToken: (ca: string, chain?: Tweet["chain"]) => void;
 }) {
+  const byCa = (ca?: string) => (ca ? (token.ca === ca ? token : others.find((o) => o.ca === ca)) : undefined);
   const [mode, setMode] = useState<XMode>("ca");
   const own = useSocialFeed(mode === "ca" ? null : token, mode, others);
   const { rows, err } = mode === "ca" ? caFeed : own;
@@ -67,7 +84,12 @@ export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy }
         {!rows && !err && <p className="empty">Se încarcă…</p>}
         {rows?.length === 0 && <p className="empty">Nimeni nu vorbește încă despre {token.symbol}.</p>}
         {rows && rows.length > 0 && shown?.length === 0 && <p className="empty">Nicio postare cu „{query}”. <button className="link-btn" onClick={() => onQuery("")}>Șterge filtrul</button></p>}
-        {shown?.map((t) => (
+        {shown?.map((t) => {
+          const tok = byCa(t.ca);
+          const tag = t.ca ? ogTag(tok) : null;
+          const when = t.ca ? sinceLaunch(tok, t.ts, now) : null;
+          const og = tok?.trap?.clone ? tok.trap.og : undefined;
+          return (
           <article key={t.id} className="tweet">
             <Avatar seed={t.author.avatarSeed} />
             <div className="tweet-body">
@@ -76,11 +98,14 @@ export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy }
                 {t.author.verified && <BadgeCheck size={12} strokeWidth={2.25} className="verified" aria-label="verificat" />}
                 <span className="dim ell">@{t.author.handle}</span>
                 <span className="dim num">· {age((now - t.ts) / 60_000)}</span>
+                {tag && <span className={`xtrap xtrap-${tag.cls}`} title={og ? `Există un token mai vechi cu același nume: ${og.symbol}` : undefined}>{tag.text}</span>}
               </div>
               <p className="tweet-text">{t.text}</p>
               <div className="tweet-foot">
                 <span className="dim num"><Eye size={11} strokeWidth={2} aria-hidden /> {compact(t.views)}</span>
                 <span className="dim num"><Heart size={11} strokeWidth={2} aria-hidden /> {compact(t.likes)}</span>
+                {when && <span className="dim num">{when}</span>}
+                {og && <button className="link-btn" onClick={() => onOpenToken(og.ca, og.chain)} title="Selectează OG-ul. Nu cumpără nimic.">Vezi OG</button>}
                 {t.ca && (
                   <button className="qbuy" onClick={() => onQuickBuy(t.ca!, t.chain)} title="Încarcă tokenul și precompletează suma. Cumpărarea trece prin frână.">
                     <Zap size={11} strokeWidth={2.25} aria-hidden /> Quick Buy
@@ -89,7 +114,8 @@ export function XFeed({ token, others, caFeed, query, now, onQuery, onQuickBuy }
               </div>
             </div>
           </article>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

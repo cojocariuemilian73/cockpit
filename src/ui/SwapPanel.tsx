@@ -62,6 +62,8 @@ function RiskMeter({ risk }: { risk: RiskView }) {
 
 interface Props {
   token: Token;
+  /** selectează alt token (OG-ul unei clone), fără cumpărare */
+  onOpenToken: (ca: string, chain?: Chain) => void;
   chain: Chain;
   nativeUsd: number;
   draft: Draft;
@@ -122,7 +124,7 @@ function Checks({ checks, onRules }: { checks: Check[]; onRules: () => void }) {
   );
 }
 
-const FIX_BUTTON: Partial<Record<BrakeFix["kind"], string>> = { demo: "Treci în DEMO", reduce: "Redu mărimea", thesis: "Scrie teza", amount: "Alege suma", connect: "Conectează", slippage: "Safe" };
+const FIX_BUTTON: Partial<Record<BrakeFix["kind"], string>> = { demo: "Treci în DEMO", reduce: "Redu mărimea", thesis: "Scrie teza", amount: "Alege suma", connect: "Conectează", slippage: "Safe", og: "Deschide OG" };
 
 /** O singură linie de rezolvare: textul + butonul care face pasul, când există unul. */
 function Fix({ fix, onAct }: { fix: BrakeFix; onAct: (k: BrakeFix["kind"]) => void }) {
@@ -148,6 +150,7 @@ export function SwapPanel(p: Props) {
   function fixAction(k: BrakeFix["kind"]) {
     if (k === "demo") p.onMode("demo");
     else if (k === "connect") p.onConnect();
+    else if (k === "og") { const og = p.token.trap?.og; if (og) p.onOpenToken(og.ca, og.chain); }
     else if (k === "slippage") p.onPreset("safe");
     else if (k === "amount") p.onDraft({ amount: String(NATIVE_PRESETS[p.chain][0]) });
     else if (k === "reduce") {

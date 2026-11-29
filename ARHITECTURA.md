@@ -14,6 +14,7 @@ src/
     labels.ts        etichetele unice: N/A · Date indisponibile · Demo · Fallback local
     live.ts          LIVE pur: liveCapability · liveBuyIssues (gardieni) · reconcile · expireTxs · DEFAULT_LIVE
     guide.ts         Ghidat / Pro: guideSteps, plainWhy (o propoziție simplă pe cauză), amountPresets (fix sau % din capital), holdMs, presetări vizibile
+    trap.ts          Trap Check: OG/clonă, snipe 30 s, istoric dev, bundle, vârsta wallet-ului dev, X refolosit (pragurile în TRAP)
     validation.ts    edgeReport: ≥ 50 de cazuri DEMO, media fără cele mai bune 3 câștiguri, defalcare pe setup și frână
     journal.ts       setupJournal (spike/normal × mărime × frână, cu deciziile oprite) · brakeImpact
     signals.ts       contractVerdict · traction (5m) · xSignal · filterTokens · filterTweets · lessons
@@ -106,6 +107,37 @@ Comutatorul este lângă BUY / SELL (`settings.uiMode`, implicit Ghidat). Schimb
 - Trecerea în Ghidat readuce Normal dacă era Turbo sau Advanced și trece ordinul limită la piață. Balanța, pozițiile, jurnalul și validarea nu se ating.
 - Protecția MEV (`live.mevProtect`, implicit pornită) pleacă în fiecare `SwapRequest`. O aplică providerul, când există.
 
+## Trap Check
+
+`trapCheck(token)` dă șase verificări, fiecare cu nivelul roșu / avertisment / OK / N/A și un fapt scurt (≤ 40 de caractere).
+
+| Verificare | Roșu | Avertisment |
+|---|---|---|
+| OG / clonă | clonă (există un token mai vechi cu același simbol) | — |
+| Snipe 30 s | > 30% din supply | > 15% |
+| Istoric dev | ≥ 3 monede și ≥ 80% moarte („Dev: 6/6 dead”) | orice monedă moartă |
+| Bundle | > 25% | > 15% |
+| Wallet dev | — | mai tânăr de 24 h |
+| X refolosit | — | link-ul a mai fost folosit pe monede vechi |
+
+- În frână:
+  - roșu = confirmare, cu recomandarea „așteaptă”;
+  - avertisment = confirmare;
+  - N/A intră la „Date indisponibile”, deci nu trece niciodată drept sigur.
+- Bundle și dev mort au și reguli. Regula încălcată blochează, dar faptul afișat vine din Trap Check, o singură dată.
+- La o clonă, rezolvarea este **Deschide OG** (`fix.kind = "og"`): selectează OG-ul și nu cumpără nimic.
+- SELL, 2x, TP și SL nu trec prin Trap Check.
+- UI:
+  - tab-ul **Trap Check** are patru coloane: Red flags / Avertismente / OK / N/A;
+  - insigna din bandă arată „Trap N”, „Trap N/A” sau „Trap OK”;
+  - fiecare postare X cu un CA are eticheta OG / Clonă / N/A, minutul față de lansare și, la o clonă, „Vezi OG”.
+- Surse:
+  - în DEMO, datele sunt generate determinist (`mock.ts`, inclusiv clona „PUFF”);
+  - în LIVE, OG/clonă vine din căutarea DexScreener (același simbol, aceeași rețea, pool mai vechi, ≥ 1.000 $ lichiditate);
+  - numărul de monede ale dev-ului vine din RugCheck;
+  - snipe, vârsta wallet-ului dev și X refolosit rămân N/A: nu au sursă gratuită.
+- Stresul „Date lipsă / 429” șterge și Trap Check, iar „Restabilește” îl readuce.
+
 ## Stres DEMO
 
 Acțiunea `stress` funcționează doar în DEMO; în LIVE nu face nimic, iar butoanele nu apar. Toate scenariile sunt deterministe:
@@ -155,4 +187,4 @@ La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă exi
 - Bundle la lansare: fără sursă gratuită (apare ca N/A). Istoricul dev-ului vine doar când RugCheck îl are.
 - Numerarul DEMO e ținut în $; afișarea în SOL urmează prețul SOL (10 SOL exact la pornire și la Reset).
 
-Pornire: `npm run dev` (port 5190) · teste: `npm test` (116) · publicare: `npm run deploy`.
+Pornire: `npm run dev` (port 5190) · teste: `npm test` (131) · publicare: `npm run deploy`.

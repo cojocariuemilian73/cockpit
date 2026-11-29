@@ -75,7 +75,9 @@ function demoFeed(t: Token, mode: XMode, others: Token[], now: number): Tweet[] 
   }
   // în feed-ul KOL apar și contracte noi: aici e locul pentru „Quick Buy” (care trece prin frână)
   if (mode === "kol") {
-    others.filter((o) => o.id !== t.id).slice(0, 3).forEach((o, i) => {
+    // clonele întâi: așa arată în realitate feed-ul (cine postează primul CA-ul greșit), iar Trap Check le marchează
+    const picks = [...others.filter((o) => o.trap?.clone), ...others.filter((o) => !o.trap?.clone)].filter((o) => o.id !== t.id);
+    picks.slice(0, 3).forEach((o, i) => {
       const a = pool[(i + 1) % pool.length];
       out.splice(i * 2, 0, {
         id: `${o.id}-new-${i}`,

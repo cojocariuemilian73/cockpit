@@ -42,8 +42,29 @@ export interface Token {
   socials?: { x?: string; telegram?: string; web?: string };
   /** raportul RugCheck (doar Solana) */
   rug?: { score: number; lpLockedPct?: number; risks: { name: string; level: string }[]; top10High: boolean };
+  /** Trap Check: proveniența dev-ului, OG / clonă, X refolosit, snipe și bundle la lansare. Lipsă = N/A. */
+  trap?: TrapData;
   /** insiderii după RugCheck (doar Solana): creatorul, rețelele de portofele legate între ele, celelalte monede ale dev-ului */
   insiders?: { creator?: string; wallets: number; networks: { size: number; type: string; pct: number }[]; devTokens?: { mint: string; mcapUsd: number; createdAt: number }[] };
+}
+
+export interface TrapData {
+  /** câte monede a lansat dev-ul înainte (fără aceasta) */
+  devCoins?: number;
+  /** vârsta wallet-ului dev-ului, în ore */
+  devAgeH?: number;
+  /** true = clonă a unui token mai vechi cu același nume/simbol */
+  clone?: boolean;
+  og?: { symbol: string; ca: string; chain?: Chain };
+  /** pe câte monede vechi a mai apărut același link de X */
+  xReused?: number;
+  /** % din supply cumpărat în primele 30 s și de câte wallet-uri */
+  sniped30sPct?: number;
+  sniped30sWallets?: number;
+  /** câte wallet-uri au cumpărat în același bloc (bundle); procentul e în metrics.bundlePct */
+  bundleWallets?: number;
+  /** de unde vin datele: demo (generate) sau live (surse gratuite, parțiale) */
+  source?: "demo" | "live";
 }
 
 export interface Tweet {

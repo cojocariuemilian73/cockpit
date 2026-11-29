@@ -7,13 +7,18 @@ import { HIGH_RISK_SCORE, riskScore, type RiskView } from "./risk";
 import { quoteBuy, type Quote } from "../execution/executor";
 import { NA, UNAVAILABLE } from "./labels";
 import { liveBuyIssues, type LiveContext } from "./live";
+import { trapCheck, type TrapItem, type TrapKey } from "./trap";
+import type { Metric } from "./types";
+
+/** Metricile pe care Trap Check le formulează el: regula rămâne, faptul vine din Trap Check, o singură dată. */
+const TRAP_OWNED: Partial<Record<Metric, TrapKey>> = { bundlePct: "bundle", devDead: "dev" };
 
 export type BrakeSeverity = "none" | "caution" | "high" | "block";
 export type BrakeAction = "proceed" | "confirm" | "reduce" | "wait";
 
 /** O singură linie de rezolvare: ce poate face utilizatorul ca să meargă mai departe. */
 export interface BrakeFix {
-  kind: "demo" | "reduce" | "thesis" | "amount" | "token" | "wait" | "confirm" | "connect" | "slippage";
+  kind: "demo" | "reduce" | "thesis" | "amount" | "token" | "wait" | "confirm" | "connect" | "slippage" | "og";
   text: string;
 }
 
@@ -92,6 +97,13 @@ export function assessBuy(i: BuyInput): BuyView {
   const reduce: BrakeFix = { kind: "reduce", text: `Redu mărimea la cel mult ${fmtUsd(capUsd)}.` };
   const confirm = (why: string): BrakeFix => ({ kind: "confirm", text: `Confirmă riscul: ${why}.` });
   const otherToken: BrakeFix = { kind: "token", text: "Alege alt token: o regulă critică e încălcată." };
+  const trap: TrapItem[] = t ? trapCheck(t) : [];
+  const trapOf = (c: Check): TrapItem | undefined => {
+    const r = i.rules.find((x) => x.id === c.ruleId);
+    const k = r?.kind === "metric" ? TRAP_OWNED[r.metric] : undefined;
+    return k ? trap.find((x) => x.key === k) : undefined;
+  };
+  const shown = new Set<string>();
   let requote = false;
 
   // ---- blocaje: butonul nu poate executa
@@ -110,14 +122,32 @@ export function assessBuy(i: BuyInput): BuyView {
   if (i.sizeUsd > sessionCap + 0.005 && i.sizeUsd <= balance + 1e-9) add("block", `Mărimea depășește plafonul de acum (${fmtUsd(sessionCap)}).`, `Peste plafon ${fmtUsd(sessionCap)}`, reduce);
   const missing = s.minThesisWords - countWords(i.thesisText);
   if (missing > 0) add("block", `Scrie de ce intri: încă ${missing} ${missing === 1 ? "cuvânt" : "cuvinte"}.`, `Teză: lipsesc ${missing} cuv.`, { kind: "thesis", text: `Scrie teza: încă ${missing} ${missing === 1 ? "cuvânt" : "cuvinte"}.` });
-  for (const c of checks) if (c.status === "fail") add("block", `${c.label} — are ${c.actual}.`, `${c.label}: ${c.actual}`, otherToken);
+  for (const c of checks) {
+    if (c.status !== "fail") continue;
+    const tr = trapOf(c);
+    const fact = tr && tr.level !== "na" ? tr.fact : `${c.label}: ${c.actual}`;
+    shown.add(fact);
+    add("block", `${c.label} — are ${c.actual}.`, fact, otherToken);
+  }
   if (quote.impactPct !== null && quote.impactPct > i.exec.slippageBps / 100) {
     const slip = (i.exec.slippageBps / 100).toLocaleString("ro-RO");
     add("block", `Impactul estimat ${pct(quote.impactPct)} depășește alunecarea maximă ${slip}%: tranzacția reală ar eșua.`, `Impact ${num(quote.impactPct)}% > alunecare ${slip}%`, { kind: "reduce", text: "Redu mărimea: impactul depășește alunecarea." });
   }
 
   // ---- frâna propriu-zisă: cer confirmare explicită
-  const unavailable = checks.filter((c) => c.status === "unknown").map((c) => c.label.split(/ [≥≤]/)[0]);
+  const unavailable = checks.filter((c) => c.status === "unknown" && !trapOf(c)).map((c) => c.label.split(/ [≥≤]/)[0]);
+  // Trap Check: roșu = confirmare cu recomandarea „așteaptă”; avertisment = confirmare; N/A = la datele indisponibile
+  const og = t?.trap?.og;
+  for (const x of trap) {
+    if (x.level === "na") { unavailable.push(x.label); continue; }
+    if (x.level === "ok" || shown.has(x.fact)) continue;
+    if (x.level === "red") {
+      const fix: BrakeFix = x.key === "og"
+        ? { kind: "og", text: og ? `Deschide OG-ul ${og.symbol}: clona e de obicei capcana.` : "Caută OG-ul: clona e de obicei capcana." }
+        : { kind: "token", text: "Alege alt token: lansarea arată ca o capcană." };
+      add("high", `Trap Check: ${x.fact}.`, x.fact, fix, true);
+    } else add("caution", `Trap Check: ${x.fact}.`, x.fact, confirm(x.fact.toLowerCase()));
+  }
   if (t) {
     if (move === "spike") add("high", `${pct(m5)} în 5 min (pragul de spike e ${i.settings.spikePct}%). De obicei aici intră ultimii.`, `Spike ${pct(m5)} / 5m`, { kind: "wait", text: "Așteaptă consolidarea sau confirmă riscul." }, true);
     if (risk && risk.score >= HIGH_RISK_SCORE) add("high", `Scor de risc ${risk.score}/10: ${risk.reasons.slice(0, 2).join(", ")}.`, `Risc ${risk.score}/10`, confirm(`risc ${risk.score}/10`));
@@ -136,7 +166,7 @@ export function assessBuy(i: BuyInput): BuyView {
   }
   if (i.consecutiveLosses >= i.settings.tiltLosses) add("high", `${i.consecutiveLosses} pierderi la rând.`, `${i.consecutiveLosses} pierderi la rând`, { kind: "reduce", text: "Redu miza la minim sau fă o pauză." });
   if (i.entriesInWindow >= i.settings.burstMax) add("high", `${i.entriesInWindow} intrări în ultimele ${i.settings.burstWindowMin} min.`, `${i.entriesInWindow} intrări / ${i.settings.burstWindowMin} min`, { kind: "wait", text: "Fă o pauză: ritmul intrărilor e prea rapid." }, true);
-  for (const c of checks) if (c.status === "warn") add("caution", `${c.label} — are ${c.actual}.`, `${c.label}: ${c.actual}`, confirm(c.label.toLowerCase()));
+  for (const c of checks) if (c.status === "warn" && !trapOf(c)) add("caution", `${c.label} — are ${c.actual}.`, `${c.label}: ${c.actual}`, confirm(c.label.toLowerCase()));
   // datele lipsă nu sunt nici trecute, nici „în atenție”: un singur fapt, separat; tot cer confirmare
   if (t && unavailable.length) add("caution", `${UNAVAILABLE}: ${unavailable.join(", ")}.`, `${NA}: ${unavailable.length === 1 ? unavailable[0] : `${unavailable.length} date`}`, confirm("date indisponibile"));
 

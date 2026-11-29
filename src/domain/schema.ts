@@ -67,6 +67,10 @@ const token = obj({
   source: oneOf("mock", "live"), updatedAt: num, pairAddress: opt(str), dex: opt(str), imageUrl: opt(str), volume1hUsd: opt(num),
   holdersDist: opt(obj({ top10: num, r11_20: num, r21_40: num, rest: num })), change5mPct: opt(num),
   txns5m: opt(obj({ buys: num, sells: num })), socials: opt(record(opt(str))), rug: any, insiders: any,
+  trap: opt(obj({
+    devCoins: opt(num), devAgeH: opt(num), clone: opt(bool), og: opt(obj({ symbol: str, ca: str, chain: opt(chain) })), xReused: opt(num),
+    sniped30sPct: opt(num), sniped30sWallets: opt(num), bundleWallets: opt(num), source: opt(oneOf("demo", "live")),
+  })),
 });
 
 const settings = obj({

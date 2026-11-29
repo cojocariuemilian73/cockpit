@@ -33,7 +33,7 @@ const gt = <T,>(chain: Chain, path: string, ttlMs: number) => gtQ<T>(`${GT}/${ch
 
 // ---------- DexScreener ----------
 
-interface DsPair {
+export interface DsPair {
   chainId: string;
   dexId: string;
   pairAddress: string;
@@ -203,16 +203,39 @@ export function parseInsiders(r: RcReport): Pick<Token, "insiders"> & { metrics:
   return { metrics, insiders: { creator: r.creator ?? undefined, wallets: ok(r.graphInsidersDetected) ? r.graphInsidersDetected : 0, networks, devTokens } };
 }
 
+/**
+ * OG vs. clonă din căutarea DexScreener: alt token cu același simbol, pe aceeași rețea, cu pool mai vechi
+ * (și cu cel puțin 1.000 $ lichiditate, ca să nu numărăm praful). Fără perechi comparabile = N/A (undefined).
+ */
+export function findOg(pairs: DsPair[], t: Pick<Token, "chain" | "ca" | "symbol" | "metrics">, now: number): Token["trap"] | undefined {
+  const sym = t.symbol.replace(/^\$/, "").toLowerCase();
+  const same = pairs.filter((p) => p.chainId === t.chain && p.baseToken.symbol.toLowerCase() === sym && typeof p.pairCreatedAt === "number");
+  const own = same.filter((p) => p.baseToken.address === t.ca).map((p) => p.pairCreatedAt!);
+  const born = own.length ? Math.min(...own) : typeof t.metrics.ageMin === "number" ? now - t.metrics.ageMin * 60_000 : undefined;
+  if (born === undefined) return undefined;
+  const older = same
+    .filter((p) => p.baseToken.address !== t.ca && p.pairCreatedAt! < born - 60_000 && (p.liquidity?.usd ?? 0) >= 1000)
+    .sort((x, y) => x.pairCreatedAt! - y.pairCreatedAt!)[0];
+  if (older) return { clone: true, og: { symbol: older.baseToken.symbol, ca: older.baseToken.address, chain: t.chain }, source: "live" };
+  return same.length ? { clone: false, source: "live" } : undefined;
+}
+
+async function ogCheck(t: Token): Promise<Token["trap"] | undefined> {
+  const r = await ds<{ pairs: DsPair[] }>(`/latest/dex/search?q=${encodeURIComponent(t.symbol.replace(/^\$/, ""))}`, 10 * 60_000);
+  return findOg(r.pairs ?? [], t, Date.now());
+}
+
 /** Holderi și distribuție (GeckoTerminal) + autorități, LP și insideri (RugCheck, doar Solana). */
 export async function enrich(t: Token): Promise<Partial<Token>> {
   const metrics: Token["metrics"] = {};
   const flags: Token["flags"] = {};
   const out: Partial<Token> = {};
   const solana = t.chain === "solana";
-  const [info, rug, ins] = await Promise.allSettled([
+  const [info, rug, ins, og] = await Promise.allSettled([
     gt<GtInfo>(t.chain, `/tokens/${t.ca}/info`, 10 * 60_000),
     solana ? rugcheck(t.ca) : Promise.reject(new Error("doar Solana")),
     solana ? rcQ<RcReport>(`${RC}/tokens/${t.ca}/report`, 10 * 60_000).then(parseInsiders) : Promise.reject(new Error("doar Solana")),
+    ogCheck(t),
   ]);
   if (info.status === "fulfilled") {
     const a = info.value.data.attributes;
@@ -232,6 +255,10 @@ export async function enrich(t: Token): Promise<Partial<Token>> {
     Object.assign(metrics, ins.value.metrics);
     if (ins.value.insiders) out.insiders = ins.value.insiders;
   }
+  // Trap Check live: doar OG/clonă și numărul de monede ale dev-ului; snipe, bundle, vârsta wallet-ului și X refolosit rămân N/A
+  const devCoins = ins.status === "fulfilled" ? ins.value.insiders?.devTokens?.length : undefined;
+  if ((og.status === "fulfilled" && og.value) || devCoins !== undefined)
+    out.trap = { ...(og.status === "fulfilled" ? og.value : {}), ...(devCoins !== undefined ? { devCoins } : {}), source: "live" };
   if (info.status === "rejected" && rug.status === "rejected" && ins.status === "rejected") throw info.reason;
   return { ...out, metrics, flags };
 }

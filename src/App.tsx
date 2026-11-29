@@ -83,6 +83,18 @@ export default function App() {
     window.setTimeout(() => thesisRef.current?.focus(), 60);
   }
 
+  /** Deschide un token (de ex. OG-ul unei clone): doar îl selectează, fără sumă și fără cumpărare. */
+  async function openToken(ca: string, chain?: Chain) {
+    const known = s.tokens.find((t) => t.ca === ca);
+    if (known) dispatch({ type: "select", id: known.id });
+    else {
+      const { token: t } = await marketData.lookup(chain ?? s.chain, ca, Date.now());
+      if (!t) return;
+      dispatch({ type: "addToken", token: t });
+    }
+    setView("chart");
+  }
+
   const chainRef = useRef(tokenChain);
   chainRef.current = tokenChain;
   const sRef = useRef(s);
@@ -152,7 +164,7 @@ export default function App() {
           </>
         ) : <p className="empty center">Caută un token (tasta /) sau alege unul din radar.</p>}
         <Boundary name="Pozițiile" className="bottom">
-          <BottomPanel token={token} tokens={s.tokens} trades={s.trades} orders={s.orders} alerts={s.alerts} brakeHits={s.brakeHits} brakeLog={s.brakeLog} bankrollUsd={s.bankrollUsd} liveTxs={s.liveTxs} mode={s.mode} pro={uiModeOf(s.settings) === "pro"} onStress={(scenario) => dispatch({ type: "stress", scenario })} now={s.now}
+          <BottomPanel token={token} tokens={s.tokens} trades={s.trades} orders={s.orders} alerts={s.alerts} brakeHits={s.brakeHits} brakeLog={s.brakeLog} bankrollUsd={s.bankrollUsd} liveTxs={s.liveTxs} mode={s.mode} pro={uiModeOf(s.settings) === "pro"} onStress={(scenario) => dispatch({ type: "stress", scenario })} onOpenToken={openToken} now={s.now}
             sellConfirm={s.eph.sellConfirm}
             onSell={(id, pct, confirmed) => dispatch({ type: "sell", tradeId: id, pct, confirmed })}
             onCancelSell={() => dispatch({ type: "cancelSell" })}
@@ -170,7 +182,7 @@ export default function App() {
         {token ? (
           <>
             <Boundary name="Panoul de swap">
-              <SwapPanel token={token} chain={tokenChain} nativeUsd={s.natives[tokenChain]} draft={s.draft} session={session} mode={s.mode}
+              <SwapPanel token={token} onOpenToken={openToken} chain={tokenChain} nativeUsd={s.natives[tokenChain]} draft={s.draft} session={session} mode={s.mode}
                 settings={s.settings} buy={buy} confirm={s.eph.confirm} sellConfirm={s.eph.sellConfirm}
                 openTrades={s.trades.filter((t) => t.tokenId === token.id && t.closedAt === undefined)} thesisRef={thesisRef}
                 onDraft={(patch) => dispatch({ type: "draft", patch })} onSettings={(patch) => dispatch({ type: "settings", patch })}
@@ -194,7 +206,7 @@ export default function App() {
             {!focus && (
               <Boundary name="Feed-ul X" className="xfeed">
                 <XFeed token={token} others={others} caFeed={caFeed} query={s.eph.xQuery} now={s.now}
-                  onQuery={(q) => dispatch({ type: "xQuery", q })} onQuickBuy={quickBuy} />
+                  onQuery={(q) => dispatch({ type: "xQuery", q })} onQuickBuy={quickBuy} onOpenToken={openToken} />
               </Boundary>
             )}
           </>

@@ -62,7 +62,7 @@ export interface Ephemeral {
   /** stres DEMO: până când sursele de lumânări și tranzacții răspund ca la un rate-limit */
   outageUntil: number;
   /** stres DEMO: datele tokenului dinaintea scenariului „date lipsă”, pentru restabilire */
-  naBackup: { id: string; metrics: Token["metrics"]; flags: Token["flags"]; updatedAt: number } | null;
+  naBackup: { id: string; metrics: Token["metrics"]; flags: Token["flags"]; trap?: Token["trap"]; updatedAt: number } | null;
 }
 
 export type StressScenario = "lossStreak" | "recovery" | "pump" | "dump" | "missingData" | "restoreData";
@@ -424,17 +424,17 @@ function stress(s: State, scenario: StressScenario, id: (p: string) => string): 
     }
     case "missingData": {
       const stale = s.now - (s.settings.staleSec + 30) * 1000;
-      const keep = s.eph.naBackup?.id === token.id ? s.eph.naBackup : { id: token.id, metrics: token.metrics, flags: token.flags, updatedAt: token.updatedAt };
+      const keep = s.eph.naBackup?.id === token.id ? s.eph.naBackup : { id: token.id, metrics: token.metrics, flags: token.flags, trap: token.trap, updatedAt: token.updatedAt };
       return say({
         ...s,
-        tokens: s.tokens.map((t) => (t.id === token.id ? { ...t, metrics: { mcapUsd: t.metrics.mcapUsd, ageMin: t.metrics.ageMin }, flags: {}, updatedAt: stale } : t)),
+        tokens: s.tokens.map((t) => (t.id === token.id ? { ...t, metrics: { mcapUsd: t.metrics.mcapUsd, ageMin: t.metrics.ageMin }, flags: {}, trap: undefined, updatedAt: stale } : t)),
         feed: { ...s.feed, errAt: s.now },
         eph: { ...s.eph, naBackup: keep, outageUntil: s.now + OUTAGE_MS },
-      }, `${token.symbol} fără lichiditate, holderi și autorități; lumânările răspund cu 429 timp de ${OUTAGE_MS / 1000} s. Frâna cere confirmare, graficul rămâne pe fallback local.`, "warn");
+      }, `${token.symbol} fără lichiditate, holderi, autorități și Trap Check; lumânările răspund cu 429 timp de ${OUTAGE_MS / 1000} s. Frâna cere confirmare, graficul rămâne pe fallback local.`, "warn");
     }
     case "restoreData": {
       const b = s.eph.naBackup;
-      const restored = b ? s.tokens.map((t) => (t.id === b.id ? { ...t, metrics: b.metrics, flags: b.flags, updatedAt: s.now } : t)) : s.tokens;
+      const restored = b ? s.tokens.map((t) => (t.id === b.id ? { ...t, metrics: b.metrics, flags: b.flags, trap: b.trap, updatedAt: s.now } : t)) : s.tokens;
       return say({ ...s, tokens: restored, feed: { ...s.feed, okAt: s.now }, eph: { ...s.eph, naBackup: null, outageUntil: 0 } }, "datele sunt restabilite.", "good");
     }
   }
