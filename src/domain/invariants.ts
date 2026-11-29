@@ -34,9 +34,14 @@ export function checkInvariants(d: Durable): string[] {
     if (t.closedAt !== undefined && t.remainingQty !== 0) out.push(`${id}: închis cu rest`);
     if (t.closedAt === undefined && t.remainingQty <= t.qty * DUST) out.push(`${id}: deschis doar cu praf`);
     if (t.realizedUsd < 0) out.push(`${id}: încasare negativă`);
-    ledger += t.realizedUsd - t.sizeUsd;
+    // pozițiile LIVE se plătesc din wallet, nu din numerarul DEMO
+    if (t.mode !== "live") ledger += t.realizedUsd - t.sizeUsd;
   }
   // registrul: numerar = capital − ce s-a plătit pe intrări + ce s-a încasat din vânzări
   if (Math.abs(ledger - d.cashUsd) > 1e-6 * Math.max(1, d.bankrollUsd)) out.push(`registrul nu se închide: ${ledger} ≠ ${d.cashUsd}`);
+  for (const x of d.liveTxs ?? []) {
+    if (x.side === "buy" && !(x.sizeUsd !== undefined && x.sizeUsd > 0 && x.proto)) out.push(`tranzacția LIVE ${x.id}: cumpărare fără sumă`);
+    if (x.side === "sell" && !(x.tradeId && x.pct !== undefined && x.pct > 0 && x.pct <= 100)) out.push(`tranzacția LIVE ${x.id}: vânzare fără poziție`);
+  }
   return out;
 }

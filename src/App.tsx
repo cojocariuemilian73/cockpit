@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X, Radar as RadarIcon, CandlestickChart, ArrowLeftRight } from "lucide-react";
-import { useCockpit, dayKey, durableOf, dataStatus, equityUsd, selectBuy, selected, NATIVE_PRESETS } from "./store/cockpit";
+import { useCockpit, dayKey, durableOf, dataStatus, equityUsd, liveContext, selectBuy, selected, NATIVE_PRESETS } from "./store/cockpit";
+import { connectWallet, disconnectWallet } from "./execution/wallet";
+import { LiveBar } from "./ui/LiveBar";
 import { evaluateSession } from "./domain/rules";
 import { antiTilt } from "./domain/tilt";
 import { exportDurable } from "./domain/schema";
@@ -48,6 +50,13 @@ export default function App() {
   const session = evaluateSession(s.rules, s.trades, s.bankrollUsd, day, s.now);
   const tilt = antiTilt(s.trades, s.now, s.settings, s.tiltHiddenDay, day);
   const tokenChain: Chain = token?.chain ?? s.chain;
+  const live = liveContext(s, tokenChain);
+  // starea LIVE se vede în LIVE, cu Kill-Switch-ul activ sau cât timp există tranzacții în zbor
+  const showLive = s.mode === "live" || s.live.killSwitch || s.liveTxs.length > 0;
+  const connect = () => {
+    dispatch({ type: "wallet", info: { status: "connecting" } });
+    connectWallet().then((info) => dispatch({ type: "wallet", info }));
+  };
   const others = useMemo(() => s.tokens.filter((t) => t.id !== token?.id), [s.tokens, token?.id]);
   const caFeed = useSocialFeed(token, "ca", others);
 
@@ -134,7 +143,7 @@ export default function App() {
           </>
         ) : <p className="empty center">Caută un token (tasta /) sau alege unul din radar.</p>}
         <Boundary name="Pozițiile" className="bottom">
-          <BottomPanel token={token} tokens={s.tokens} trades={s.trades} orders={s.orders} alerts={s.alerts} brakeHits={s.brakeHits} now={s.now}
+          <BottomPanel token={token} tokens={s.tokens} trades={s.trades} orders={s.orders} alerts={s.alerts} brakeHits={s.brakeHits} brakeLog={s.brakeLog} bankrollUsd={s.bankrollUsd} liveTxs={s.liveTxs} now={s.now}
             sellConfirm={s.eph.sellConfirm}
             onSell={(id, pct, confirmed) => dispatch({ type: "sell", tradeId: id, pct, confirmed })}
             onCancelSell={() => dispatch({ type: "cancelSell" })}
@@ -161,7 +170,16 @@ export default function App() {
                 onConfirm={(id) => dispatch({ type: "confirmBuy", id })} onCancel={() => dispatch({ type: "cancelBuy" })}
                 onSell={(pct, confirmed) => dispatch({ type: "sellToken", tokenId: token.id, pct, confirmed })}
                 onCancelSell={() => dispatch({ type: "cancelSell" })} onRules={() => setDrawer("reguli")}
-                onMode={(mode) => dispatch({ type: "mode", mode })} detailsOpen={details} onDetails={setDetails} />
+                onMode={(mode) => dispatch({ type: "mode", mode })} onConnect={connect} liveReady={live.cap.ready}
+                liveBar={showLive && (
+                  <Boundary name="Starea LIVE">
+                    <LiveBar cap={live.cap} cfg={s.live} txs={s.liveTxs} walletUsd={live.walletUsd} connected={s.wallet.status === "connected"} absent={s.wallet.status === "absent"}
+                      onConnect={connect} onDisconnect={() => disconnectWallet().then((info) => dispatch({ type: "wallet", info }))}
+                      onKill={(on) => dispatch({ type: "killSwitch", on })} onConfig={(patch) => dispatch({ type: "liveConfig", patch })}
+                      onDismiss={(id) => dispatch({ type: "txDismiss", id })} />
+                  </Boundary>
+                )}
+                detailsOpen={details} onDetails={setDetails} />
             </Boundary>
             {!focus && (
               <Boundary name="Feed-ul X" className="xfeed">

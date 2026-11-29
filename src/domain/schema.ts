@@ -2,6 +2,7 @@
 
 import type { Durable } from "./types";
 import { checkInvariants } from "./invariants";
+import { DEFAULT_LIVE } from "./live";
 
 export const SCHEMA = "cockpit.demo";
 export const VERSION = 4;
@@ -80,7 +81,19 @@ const durable = obj({
   alerts: arr(obj({ id: str, tokenId: str, symbol: str, op: oneOf("above", "below"), price: num, createdAt: num, firedAt: opt(num) })),
   settings, tokens: arr(token), selectedId: nullable(str), watchlist: arr(str),
   tracked: arr(obj({ address: str, label: str, addedAt: num })), brakeHits: num, tiltHiddenDay: nullable(str),
+  // adăugate după versiunea 4 a stării: lipsesc din exporturile vechi și primesc valori implicite
+  live: opt(obj({ maxBuyUsd: num, maxSlippageBps: num, maxPriorityFeeSol: num, killSwitch: bool })),
+  liveTxs: opt(arr(obj({
+    id: str, side: oneOf("buy", "sell"), tokenId: str, symbol: str, createdAt: num, status: oneOf("queued", "sent", "unknown"),
+    sentAt: opt(num), sizeUsd: opt(num), proto: opt(trade), tradeId: opt(str), pct: opt(num), reason: opt(oneOf("tp", "sl", "breakeven", "trailing", "timp", "manual", "2x")),
+  }))),
+  brakeLog: opt(arr(obj({ at: num, symbol: str, move: oneOf("spike", "normal"), sizeUsd: num, outcome: oneOf("blocat", "oprit", "renunțat", "confirmat"), fact: str }))),
 });
+
+/** Câmpurile adăugate după v4 primesc valori implicite: un export vechi rămâne valid. */
+function withDefaults(d: Partial<Durable> & Omit<Durable, "live" | "liveTxs" | "brakeLog">): Durable {
+  return { ...d, live: d.live ?? DEFAULT_LIVE, liveTxs: d.liveTxs ?? [], brakeLog: d.brakeLog ?? [] };
+}
 
 export type ImportResult = { ok: true; data: Durable } | { ok: false; error: string };
 
@@ -92,7 +105,7 @@ export function parseImport(text: string): ImportResult {
   if (head.version !== VERSION) return { ok: false, error: `Versiunea ${String(head.version)} nu e suportată (aștept ${VERSION}).` };
   const err = durable(head.data, "data");
   if (err) return { ok: false, error: err };
-  const data = head.data as Durable;
+  const data = withDefaults(head.data as Partial<Durable> & Omit<Durable, "live" | "liveTxs" | "brakeLog">);
   const broken = checkInvariants(data);
   if (broken.length) return { ok: false, error: `Date incoerente: ${broken[0]}.` };
   return { ok: true, data };

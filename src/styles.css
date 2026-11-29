@@ -617,3 +617,30 @@ table.grid td.actions { display: flex; gap: 4px; justify-content: flex-end; alig
   *, *::before, *::after { animation: none !important; transition-duration: 0ms !important; }
   .hold.holding .hold-fill { transition: transform var(--hold) linear !important; }
 }
+
+/* ---------- LIVE: stare, Kill-Switch, plafoane, tranzacții în zbor ---------- */
+.livebar { display: flex; flex-direction: column; gap: 5px; padding: 7px 9px; border: 1px solid rgba(242, 179, 61, 0.35); border-radius: var(--r-sm); background: var(--panel-2); font-size: 11.5px; }
+.livebar.ready { border-color: var(--line-2); }
+.livebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.livebar-head b { font-size: 12px; color: var(--warn); }
+.livebar.ready .livebar-head b { color: var(--pass); }
+.kill-btn { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 4px; border: 1px solid rgba(255, 106, 92, 0.55); color: var(--fail); font-size: 11.5px; font-weight: 600; }
+.kill-btn:hover { background: rgba(255, 106, 92, 0.12); }
+.kill-btn.rearm { border-color: var(--line-2); color: var(--text-2); }
+.livebar-items { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.livetx { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.livebar-items li, .livetx li { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-2); }
+.livebar-items li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--fail); }
+.livebar-items li.ok::before { background: var(--pass); }
+.livebar-items .link-btn { flex: none; }
+.livetx { border-top: 1px dashed var(--line); padding-top: 4px; }
+.livetx li > :first-child { flex: 1; }
+.livetx .tx-unknown { color: var(--warn); }
+.legs { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; }
+.legs b { font-weight: 600; }
+.leg-activ b { color: var(--pass); }
+.leg-executat b { color: var(--focus); }
+.leg-oprit b { color: var(--text-3); }
+.journal td:first-child { white-space: nowrap; }
+/* în LIVE, panoul de execuție primește mai mult loc: butonul rămâne vizibil */
+@media (min-width: 961px) { .swap:has(.livebar) { max-height: 80%; } }

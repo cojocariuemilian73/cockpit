@@ -253,7 +253,8 @@ describe("stres: 2x, Anti-Tilt, Sell 100%", () => {
   it("modul LIVE nu execută nimic", () => {
     const s = buy(run(start(), { type: "mode", mode: "live" }));
     expect(s.trades).toHaveLength(0);
-    expect(s.toasts.at(-1)!.text).toMatch(/LIVE/);
+    expect(s.liveTxs).toHaveLength(0);
+    expect(s.toasts.at(-1)!.text).toMatch(/Wallet/);
   });
 });
 

@@ -172,6 +172,64 @@ export interface Settings {
 
 export type Mode = "demo" | "live";
 
+// ---------- LIVE ----------
+
+/** Plafoanele LIVE și Kill-Switch-ul. Se salvează; se aplică doar în modul LIVE. */
+export interface LiveConfig {
+  /** plafonul pe o cumpărare, în $ */
+  maxBuyUsd: number;
+  /** alunecarea maximă acceptată în LIVE, în bps */
+  maxSlippageBps: number;
+  /** taxa de prioritate maximă, în SOL */
+  maxPriorityFeeSol: number;
+  /** oprit = nicio cumpărare LIVE; vânzările rămân posibile */
+  killSwitch: boolean;
+}
+
+/** Starea wallet-ului, citită din extensie (doar adresa publică) și din RPC (balanța). Nu se salvează. */
+export interface WalletInfo {
+  status: "absent" | "disconnected" | "connecting" | "connected" | "error";
+  address?: string;
+  chain?: Chain;
+  /** balanța în moneda nativă; lipsă = necunoscută */
+  balanceNative?: number;
+  error?: string;
+}
+
+/** O tranzacție LIVE trimisă spre provider, până la confirmare sau eșec. */
+export interface LiveTx {
+  id: string;
+  side: "buy" | "sell";
+  tokenId: string;
+  symbol: string;
+  createdAt: number;
+  /** queued: încă netrimisă · sent: la provider · unknown: fără răspuns în timp util, de verificat în wallet */
+  status: "queued" | "sent" | "unknown";
+  sentAt?: number;
+  /** cumpărare: suma și trade-ul care se deschide la confirmare */
+  sizeUsd?: number;
+  proto?: Trade;
+  /** vânzare: din ce trade, cât la sută, din ce motiv */
+  tradeId?: string;
+  pct?: number;
+  reason?: ExitReason;
+}
+
+/** Ce întoarce providerul pentru o tranzacție. */
+export type Settlement =
+  | { ok: true; signature: string; qty: number; avgPrice: number; feeUsd: number; proceedsUsd?: number }
+  | { ok: false; error: string };
+
+/** O decizie de cumpărare oprită sau ajustată de frână: baza jurnalului pe tip de setup. */
+export interface BrakeEvent {
+  at: number;
+  symbol: string;
+  move: "spike" | "normal";
+  sizeUsd: number;
+  outcome: "blocat" | "oprit" | "renunțat" | "confirmat";
+  fact: string;
+}
+
 export interface LimitOrder {
   id: string;
   tokenId: string;
@@ -291,4 +349,8 @@ export interface Durable {
   brakeHits: number;
   /** ziua în care bannerul Anti-Tilt a fost ascuns */
   tiltHiddenDay: string | null;
+  live: LiveConfig;
+  liveTxs: LiveTx[];
+  /** ultimele decizii oprite sau ajustate de frână (limitat) */
+  brakeLog: BrakeEvent[];
 }

@@ -3,7 +3,7 @@
 // id-urile din `seq`. Aceeași secvență de acțiuni dă mereu aceeași stare, deci se poate testa.
 
 import { useEffect, useReducer, useRef } from "react";
-import type { Chain, Durable, LimitOrder, Mode, Preset, Rule, Settings, ThesisTag, Token, Trade } from "../domain/types";
+import type { BrakeEvent, Chain, Durable, ExitReason, LimitOrder, LiveConfig, LiveTx, Mode, Preset, Rule, Settings, Settlement, ThesisTag, Token, Trade, WalletInfo } from "../domain/types";
 import { DEFAULT_RULES, DEFAULT_SETTINGS, DEMO_SOL, PRESETS } from "../domain/defaults";
 import { evaluateSession, evaluateToken, fmtUsd, fmtPct, DEFAULT_EXIT } from "../domain/rules";
 import { assessBuy, needsSellConfirm, type BrakeAction, type BrakeSeverity, type BuyInput, type BuyView } from "../domain/brake";
@@ -11,9 +11,13 @@ import { consecutiveLosses, entriesInWindow } from "../domain/tilt";
 import type { RadarFilter } from "../domain/signals";
 import { exportDurable, parseImport } from "../domain/schema";
 import { seeded } from "../domain/rng";
-import { applyExitPlan, positionValue, quoteBuy, sellPart } from "../execution/executor";
+import { applyExitPlan, nextExitLeg, positionValue, quoteBuy, sellPart, withPeak } from "../execution/executor";
+import { DEFAULT_LIVE, MAX_LIVE_TXS, TX_TIMEOUT_MS, expireTxs, liveCapability, reconcile, type LiveContext, type Provider } from "../domain/live";
+import { MAX_BRAKE_LOG } from "../domain/journal";
 import { marketData, security, stepDemo } from "../data/market";
 import type { LivePatch } from "../data/live";
+import { executionPort, swapRequest } from "../execution/port";
+import { connectWallet, solBalance } from "../execution/wallet";
 
 export interface Draft {
   side: "buy" | "sell";
@@ -56,6 +60,9 @@ export interface Ephemeral {
 }
 
 export interface State extends Durable {
+  /** wallet și provider: stare de rulare, nu se salvează */
+  wallet: WalletInfo;
+  provider: Provider;
   draft: Draft;
   eph: Ephemeral;
   toasts: Toast[];
@@ -104,7 +111,14 @@ export type Action =
   | { type: "tilt"; act: "minSize" | "hide" }
   | { type: "resetDemo" }
   | { type: "undoReset" }
-  | { type: "import"; text: string };
+  | { type: "import"; text: string }
+  | { type: "wallet"; info: WalletInfo }
+  | { type: "provider"; provider: Provider }
+  | { type: "liveConfig"; patch: Partial<Omit<LiveConfig, "killSwitch">> }
+  | { type: "killSwitch"; on: boolean }
+  | { type: "txSent"; id: string }
+  | { type: "txSettled"; id: string; result: Settlement }
+  | { type: "txDismiss"; id: string };
 
 export const dayKey = (ts: number) => {
   const d = new Date(ts);
@@ -129,7 +143,7 @@ const DEFAULT_NATIVES: Record<Chain, number> = { solana: 150, base: 3000, bsc: 6
 const MAX_TOASTS = 4;
 const MAX_TOKENS = 60;
 
-const DURABLE_KEYS = ["mode", "chain", "cashUsd", "bankrollUsd", "rules", "ideas", "trades", "orders", "alerts", "settings", "tokens", "selectedId", "watchlist", "tracked", "brakeHits", "tiltHiddenDay"] as const;
+const DURABLE_KEYS = ["mode", "chain", "cashUsd", "bankrollUsd", "rules", "ideas", "trades", "orders", "alerts", "settings", "tokens", "selectedId", "watchlist", "tracked", "brakeHits", "tiltHiddenDay", "live", "liveTxs", "brakeLog"] as const;
 
 export function durableOf(s: State): Durable {
   const out = {} as Record<string, unknown>;
@@ -159,7 +173,8 @@ export function createState(now: number, seed = 20261127): State {
     trades: [], orders: [], alerts: [],
     settings: DEFAULT_SETTINGS,
     tokens, selectedId: tokens[0].id, watchlist: tokens.map((t) => t.id), tracked: [],
-    brakeHits: 0, tiltHiddenDay: null,
+    brakeHits: 0, tiltHiddenDay: null, live: DEFAULT_LIVE, liveTxs: [], brakeLog: [],
+    wallet: { status: "disconnected" }, provider: { configured: false, name: "" },
     draft: { side: "buy", amount: "0.5", thesis: "", tag: "narativă", orderType: "market", limitPrice: "", autoTp: true, auto2x: true },
     eph: freshEph(), toasts: [], now, seed, seq: 1, natives: { ...DEFAULT_NATIVES }, feed: { okAt: null, errAt: null },
   };
@@ -207,8 +222,16 @@ function execCfg(s: State, chain: Chain) {
   return { platformFeeBps: 0, slippageBps: s.settings.slippageBps, priorityFeeUsd: s.settings.priorityFeeSol * s.natives[chain] };
 }
 
+/** Contextul LIVE pentru frână: capacitatea, plafoanele, balanța wallet-ului în $ (doar pe aceeași rețea). */
+export function liveContext(s: State, chain: Chain): LiveContext {
+  const w = s.wallet;
+  const walletUsd = w.status === "connected" && w.chain === chain && w.balanceNative !== undefined ? w.balanceNative * s.natives[chain] : undefined;
+  return { cap: liveCapability(w, s.provider, s.live, chain), cfg: s.live, walletUsd, priorityFeeSol: s.settings.priorityFeeSol };
+}
+
 function buyInput(s: State, token: Token | null, sizeUsd: number, thesisText: string, snapshotPrice?: number): BuyInput {
   return {
+    live: s.mode === "live" ? liveContext(s, token?.chain ?? s.chain) : undefined,
     token, rules: s.rules, bankrollUsd: s.bankrollUsd, cashUsd: s.cashUsd, sizeUsd, thesisText,
     session: evaluateSession(s.rules, s.trades, s.bankrollUsd, dayKey(s.now), s.now),
     exec: execCfg(s, token?.chain ?? s.chain), settings: s.settings, mode: s.mode, now: s.now,
@@ -241,6 +264,7 @@ function syncCash(before: State, after: State): number {
   const prev = new Map(before.trades.map((t) => [t.id, t]));
   let cash = before.cashUsd;
   for (const t of after.trades) {
+    if (t.mode === "live") continue; // pozițiile LIVE se plătesc din wallet
     const p = prev.get(t.id);
     cash += p ? t.realizedUsd - p.realizedUsd : t.realizedUsd - t.sizeUsd;
   }
@@ -250,7 +274,19 @@ function syncCash(before: State, after: State): number {
 /** Prețuri noi → ieșiri automate (2x, TP, stop), ordine limită, alerte, notificări de cooldown. */
 function settle(prev: State, next: State, id: (p: string) => string): State {
   const price = new Map(next.tokens.map((t) => [t.id, t.priceUsd]));
-  let s = { ...next, trades: next.trades.map((t) => (t.closedAt === undefined ? applyExitPlan(t, price.get(t.tokenId) ?? 0, next.now) : t)) };
+  let s = { ...next, trades: next.trades.map((t) => (t.closedAt !== undefined ? t : t.mode === "live" ? withPeak(t, price.get(t.tokenId) ?? 0) : applyExitPlan(t, price.get(t.tokenId) ?? 0, next.now))) };
+
+  // LIVE: planul de ieșire devine o vânzare trimisă providerului, fără frână; una singură în zbor pe poziție
+  for (const t of s.trades) {
+    if (t.mode !== "live" || t.closedAt !== undefined || s.liveTxs.some((x) => x.tradeId === t.id)) continue;
+    const leg = nextExitLeg(t, price.get(t.tokenId) ?? 0, s.now);
+    if (leg) s = queueSell(s, id, t, leg.pct, leg.reason);
+  }
+  const exp = expireTxs(s.liveTxs, s.now);
+  if (exp.expired.length) {
+    s = { ...s, liveTxs: exp.txs };
+    for (const x of exp.expired) s = { ...s, toasts: pushToast(s, id("n"), `${x.symbol}: fără răspuns de la provider în ${TX_TIMEOUT_MS / 1000} s. Verifică în wallet; nu retrimitem automat.`, "warn") };
+  }
 
   for (const t of s.trades) {
     const before = next.trades.find((x) => x.id === t.id);
@@ -316,7 +352,25 @@ function execute(s: State, id: (p: string) => string, token: Token, sizeUsd: num
     return { ...base, orders: [...s.orders, o], toasts: pushToast(s, id("n"), `Ordin limită pus pe ${token.symbol} la ${trigger.toPrecision(4)} $`) };
   }
   const trade = openTrade(s, id("t"), token, sizeUsd, thesis, view, ack, s.draft.autoTp, s.draft.auto2x);
+  if (s.mode === "live") {
+    if (s.liveTxs.length >= MAX_LIVE_TXS) return { ...s, eph: { ...s.eph, confirm: null }, toasts: pushToast(s, id("n"), "Prea multe tranzacții LIVE în așteptare. Nimic trimis.", "warn") };
+    const tx: LiveTx = { id: id("x"), side: "buy", tokenId: token.id, symbol: token.symbol, createdAt: s.now, status: "queued", sizeUsd, proto: { ...trade, mode: "live" } };
+    return { ...base, liveTxs: [...s.liveTxs, tx], toasts: pushToast(s, id("n"), `${token.symbol} ${fmtUsd(sizeUsd)}: trimis spre execuție LIVE. Poziția apare doar după confirmare.`) };
+  }
   return { ...base, trades: [...s.trades, trade], toasts: pushToast(s, id("n"), `Cumpărat ${token.symbol} ${fmtUsd(sizeUsd)} (DEMO)`) };
+}
+
+/** Pune în coadă o vânzare LIVE (manuală sau din planul de ieșire). Vânzarea nu trece prin frână. */
+function queueSell(s: State, id: (p: string) => string, t: Trade, pct: number, reason: ExitReason): State {
+  if (s.liveTxs.some((x) => x.tradeId === t.id) || s.liveTxs.length >= MAX_LIVE_TXS) return s;
+  const tx: LiveTx = { id: id("x"), side: "sell", tokenId: t.tokenId, symbol: t.symbol, createdAt: s.now, status: "queued", tradeId: t.id, pct: Math.min(100, pct), reason };
+  return { ...s, liveTxs: [...s.liveTxs, tx] };
+}
+
+/** O decizie oprită sau ajustată de frână intră în jurnal (limitat). */
+function logBrake(s: State, token: Token, sizeUsd: number, outcome: BrakeEvent["outcome"], fact: string): BrakeEvent[] {
+  const move: BrakeEvent["move"] = (token.change5mPct ?? 0) >= s.settings.spikePct ? "spike" : "normal";
+  return [...s.brakeLog, { at: s.now, symbol: token.symbol, move, sizeUsd, outcome, fact }].slice(-MAX_BRAKE_LOG);
 }
 
 /** Prețul la care s-ar vinde acum un trade (tokenul lipsă → nu se poate cota → 0, deci nimic nu se vinde fals). */
@@ -398,10 +452,10 @@ function step(s: State, a: Action): State {
       const sizeUsd = draftUsd(s1, token.chain);
       const view = assessBuy(buyInput(s1, token, sizeUsd, s1.draft.thesis, a.snapshotPrice));
       const d = view.decision;
-      if (d.severity === "block") return { ...s1, brakeHits: s1.brakeHits + 1, toasts: pushToast(s1, id("n"), d.reasons[0], "warn") };
+      if (d.severity === "block") return { ...s1, brakeHits: s1.brakeHits + 1, brakeLog: logBrake(s1, token, sizeUsd, "blocat", d.facts[0] ?? ""), toasts: pushToast(s1, id("n"), d.reasons[0], "warn") };
       if (d.requiresConfirmation) {
         const confirm: PendingBuy = { id: id("c"), tokenId: token.id, sizeUsd, snapshotPrice: d.snapshotPrice, severity: d.severity, reasons: d.reasons, recommendedAction: d.recommendedAction };
-        return { ...s1, brakeHits: s1.brakeHits + 1, eph: { ...s1.eph, confirm } };
+        return { ...s1, brakeHits: s1.brakeHits + 1, brakeLog: logBrake(s1, token, sizeUsd, "oprit", d.facts[0] ?? ""), eph: { ...s1.eph, confirm } };
       }
       return execute(s1, id, token, sizeUsd, view, false);
     }
@@ -421,10 +475,14 @@ function step(s: State, a: Action): State {
         const moved = fmtPct((token.priceUsd / c.snapshotPrice - 1) * 100);
         return { ...s, eph: { ...s.eph, confirm }, toasts: pushToast(s, id("n"), `Prețul s-a mișcat ${moved} de la confirmare. Reconfirmă la prețul nou.`, "warn") };
       }
-      return execute(s, id, token, sizeUsd, view, true);
+      return execute({ ...s, brakeLog: logBrake(s, token, sizeUsd, "confirmat", d.facts[0] ?? "") }, id, token, sizeUsd, view, true);
     }
-    case "cancelBuy":
-      return s.eph.confirm ? { ...s, eph: { ...s.eph, confirm: null } } : s;
+    case "cancelBuy": {
+      const c = s.eph.confirm;
+      if (!c) return s;
+      const token = s.tokens.find((t) => t.id === c.tokenId);
+      return { ...s, eph: { ...s.eph, confirm: null }, brakeLog: token ? logBrake(s, token, c.sizeUsd, "renunțat", c.reasons[0] ?? "") : s.brakeLog };
+    }
     case "cancelOrder":
       return { ...s, orders: s.orders.map((o) => (o.id === a.id && o.status === "open" ? { ...o, status: "cancelled", note: "anulat de tine" } : o)) };
     case "sell":
@@ -438,7 +496,8 @@ function step(s: State, a: Action): State {
       if (!targets.length) return s;
       const value = targets.reduce((sum, t) => sum + positionValue(t, priceOf(s, t.tokenId)), 0);
       if (!a.confirmed && needsSellConfirm(pct, value, s.bankrollUsd, s.settings.bigPositionPct)) return { ...s, eph: { ...s.eph, sellConfirm: key } };
-      const next = { ...s, eph: { ...s.eph, sellConfirm: null }, trades: s.trades.map((t) => (match(t) ? sellPart(t, priceOf(s, t.tokenId), s.now, pct) : t)) };
+      let next: State = { ...s, eph: { ...s.eph, sellConfirm: null }, trades: s.trades.map((t) => (match(t) && t.mode !== "live" ? sellPart(t, priceOf(s, t.tokenId), s.now, pct) : t)) };
+      for (const t of targets) if (t.mode === "live") next = queueSell(next, id, t, pct, "manual");
       return settle(s, next, id);
     }
     case "cancelSell":
@@ -511,7 +570,7 @@ function step(s: State, a: Action): State {
     case "resetDemo": {
       const cash = DEMO_SOL * s.natives.solana;
       return {
-        ...s, cashUsd: cash, bankrollUsd: cash, trades: [], orders: [], alerts: [], brakeHits: 0, tiltHiddenDay: null,
+        ...s, cashUsd: cash, bankrollUsd: cash, trades: s.trades.filter((t) => t.mode === "live"), orders: [], alerts: [], brakeHits: 0, tiltHiddenDay: null, brakeLog: [],
         draft: freshDraft(s.draft), eph: freshEph(durableOf(s)),
         toasts: pushToast({ ...s, toasts: [] }, id("n"), `Demo resetat: ${DEMO_SOL} SOL, fără poziții.`, "info", "undoReset"),
       };
@@ -521,6 +580,33 @@ function step(s: State, a: Action): State {
       if (!u) return s;
       return { ...s, ...u, eph: freshEph(), draft: freshDraft(s.draft), toasts: pushToast({ ...s, toasts: [] }, id("n"), "Reset anulat: portofoliul e înapoi.", "good") };
     }
+    case "wallet":
+      return { ...s, wallet: a.info };
+    case "provider":
+      return { ...s, provider: a.provider };
+    case "liveConfig": {
+      const patch = Object.fromEntries(Object.entries(a.patch).filter(([, v]) => typeof v === "number" && Number.isFinite(v) && v >= 0));
+      return { ...s, live: { ...s.live, ...patch } };
+    }
+    case "killSwitch": {
+      if (!a.on) return s.live.killSwitch ? { ...s, live: { ...s.live, killSwitch: false }, toasts: pushToast(s, id("n"), "Kill-Switch rearmat. Treci în LIVE doar când vrei.") } : s;
+      // oprește tot ce nu a plecat încă spre provider; vânzările deja trimise nu se pot anula
+      const dropped = s.liveTxs.filter((x) => x.side === "buy" && x.status === "queued").length;
+      return {
+        ...s, mode: "demo", live: { ...s.live, killSwitch: true }, eph: { ...s.eph, confirm: null },
+        liveTxs: s.liveTxs.filter((x) => !(x.side === "buy" && x.status === "queued")),
+        toasts: pushToast(s, id("n"), `Kill-Switch: modul DEMO, cumpărările LIVE oprite${dropped ? `, ${dropped} anulate` : ""}. Vânzările rămân posibile.`, "warn"),
+      };
+    }
+    case "txSent":
+      return s.liveTxs.some((x) => x.id === a.id && x.status === "queued") ? { ...s, liveTxs: s.liveTxs.map((x) => (x.id === a.id ? { ...x, status: "sent", sentAt: s.now } : x)) } : s;
+    case "txSettled": {
+      const r = reconcile(s.trades, s.liveTxs, a.id, a.result, s.now);
+      if (!r) return s; // răspuns dublu sau pentru o tranzacție deja ștearsă
+      return { ...s, trades: r.trades, liveTxs: r.txs, toasts: pushToast(s, id("n"), r.note, r.tone) };
+    }
+    case "txDismiss":
+      return s.liveTxs.some((x) => x.id === a.id && x.status === "unknown") ? { ...s, liveTxs: s.liveTxs.filter((x) => x.id !== a.id) } : s;
     case "import": {
       const r = parseImport(a.text);
       if (!r.ok) return { ...s, toasts: pushToast(s, id("n"), `Import respins: ${r.error}`, "bad") };
@@ -596,6 +682,48 @@ export function useCockpit() {
     security.enrich(t).then((patch) => !stop && dispatch({ type: "enrich", id: t.id, patch })).catch(() => undefined);
     return () => { stop = true; };
   }, [sel?.id]);
+
+  // LIVE: providerul activ și wallet-ul (reconectare tăcută doar dacă site-ul e deja aprobat în wallet)
+  useEffect(() => {
+    dispatch({ type: "provider", provider: { configured: executionPort.configured, name: executionPort.name } });
+    let stop = false;
+    connectWallet(true).then((info) => !stop && dispatch({ type: "wallet", info }));
+    return () => { stop = true; };
+  }, []);
+
+  // balanța wallet-ului din RPC, la 30 s; o citire eșuată o face necunoscută, nu zero
+  const address = state.wallet.status === "connected" ? state.wallet.address : undefined;
+  useEffect(() => {
+    if (!address) return;
+    let stop = false;
+    const load = () => solBalance(address)
+      .then((sol) => !stop && dispatch({ type: "wallet", info: { ...ref.current.wallet, balanceNative: sol } }))
+      .catch(() => !stop && dispatch({ type: "wallet", info: { ...ref.current.wallet, balanceNative: undefined } }));
+    load();
+    const id = window.setInterval(load, 30_000);
+    return () => { stop = true; window.clearInterval(id); };
+  }, [address]);
+
+  // coada LIVE: fiecare tranzacție pleacă o singură dată spre port; răspunsul revine ca txSettled
+  const sent = useRef(new Set<string>());
+  useEffect(() => {
+    const s = ref.current;
+    for (const tx of state.liveTxs) {
+      if (tx.status !== "queued" || sent.current.has(tx.id)) continue;
+      sent.current.add(tx.id);
+      const chain = s.tokens.find((t) => t.id === tx.tokenId)?.chain ?? s.chain;
+      const req = swapRequest(tx, s.trades, chain, s.settings.slippageBps, s.settings.priorityFeeSol);
+      if (!executionPort.configured || !req) {
+        dispatch({ type: "txSettled", id: tx.id, result: { ok: false, error: req ? "execuția LIVE nu e configurată" : "poziția nu mai există" } });
+        continue;
+      }
+      dispatch({ type: "txSent", id: tx.id });
+      executionPort.submit(req)
+        .then((result) => dispatch({ type: "txSettled", id: tx.id, result }))
+        .catch((e: unknown) => dispatch({ type: "txSettled", id: tx.id, result: { ok: false, error: e instanceof Error ? e.message : "eroare provider" } }));
+    }
+    if (sent.current.size > 500) sent.current = new Set(state.liveTxs.map((x) => x.id));
+  }, [state.liveTxs]);
 
   // salvarea: aceeași schemă ca exportul, cel mult o dată la 2 s
   const saved = useRef("");

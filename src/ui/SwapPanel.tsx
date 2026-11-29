@@ -82,6 +82,10 @@ interface Props {
   onCancelSell: () => void;
   onRules: () => void;
   onMode: (m: Mode) => void;
+  onConnect: () => void;
+  /** starea LIVE (wallet, Kill-Switch, plafoane, tranzacții în zbor); lipsă în DEMO */
+  liveBar?: React.ReactNode;
+  liveReady: boolean;
   detailsOpen: boolean;
   onDetails: (open: boolean) => void;
 }
@@ -115,7 +119,7 @@ function Checks({ checks, onRules }: { checks: Check[]; onRules: () => void }) {
   );
 }
 
-const FIX_BUTTON: Partial<Record<BrakeFix["kind"], string>> = { demo: "Treci în DEMO", reduce: "Redu mărimea", thesis: "Scrie teza", amount: "Alege suma" };
+const FIX_BUTTON: Partial<Record<BrakeFix["kind"], string>> = { demo: "Treci în DEMO", reduce: "Redu mărimea", thesis: "Scrie teza", amount: "Alege suma", connect: "Conectează", slippage: "Safe" };
 
 /** O singură linie de rezolvare: textul + butonul care face pasul, când există unul. */
 function Fix({ fix, onAct }: { fix: BrakeFix; onAct: (k: BrakeFix["kind"]) => void }) {
@@ -140,6 +144,8 @@ export function SwapPanel(p: Props) {
 
   function fixAction(k: BrakeFix["kind"]) {
     if (k === "demo") p.onMode("demo");
+    else if (k === "connect") p.onConnect();
+    else if (k === "slippage") p.onPreset("safe");
     else if (k === "amount") p.onDraft({ amount: String(NATIVE_PRESETS[p.chain][0]) });
     else if (k === "reduce") {
       const max = Math.floor((buy.capUsd / p.nativeUsd) * 1000) / 1000;
@@ -157,6 +163,7 @@ export function SwapPanel(p: Props) {
 
   return (
     <section className="swap" aria-label="Execuție">
+      {p.liveBar}
       <div className="side-switch" role="radiogroup" aria-label="Direcție">
         <button role="radio" aria-checked={d.side === "buy"} className="buy" onClick={() => p.onDraft({ side: "buy" })}>BUY</button>
         <button role="radio" aria-checked={d.side === "sell"} className="sell" onClick={() => p.onDraft({ side: "sell" })}>SELL</button>
@@ -286,7 +293,7 @@ export function SwapPanel(p: Props) {
                 : <>Ține apăsat: {limit ? "ordin limită" : "BUY"} <span className="num">{d.amount} {sym}</span>{dec.requiresConfirmation && " · cere confirmare"}</>}
             </HoldButton>
           )}
-          <p className="paper">{p.mode === "demo" ? `${DEMO}: bani simulați, nicio tranzacție reală.` : "LIVE pregătit: fără wallet/RPC, nu se execută nimic."}</p>
+          <p className="paper">{p.mode === "demo" ? `${DEMO}: bani simulați, nicio tranzacție reală.` : p.liveReady ? "LIVE: tranzacțiile pleacă prin providerul configurat, după confirmarea din wallet." : "LIVE incomplet: nimic nu pleacă on-chain până nu e totul bifat."}</p>
         </>
       )}
     </section>

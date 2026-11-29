@@ -5,6 +5,7 @@
 // Cererile la GeckoTerminal și RugCheck trec prin cozi cu pauză, cache și așteptare la 429.
 
 import type { Candle, Chain, TapeTrade, Token } from "../domain/types";
+import { createSource } from "./http";
 
 const DS = "https://api.dexscreener.com";
 const GT = "https://api.geckoterminal.com/api/v2/networks";
@@ -16,70 +17,18 @@ export const NATIVE: Record<Chain, { symbol: string; wrapped: string; label: str
   bsc: { symbol: "BNB", wrapped: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", label: "BNB" },
 };
 
-// ---------- cache + cozi ----------
+// ---------- surse: cache, deduplicare, timeout, pauză la 429 (vezi http.ts) ----------
 
-const cache = new Map<string, { at: number; data: unknown }>();
-const CACHE_MAX = 300;
+export { RateLimited } from "./http";
 
-function remember(url: string, data: unknown) {
-  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
-  cache.set(url, { at: Date.now(), data });
-}
+/** DexScreener: ~300 cereri/min, fără coadă, dar cu deduplicare și timeout. */
+const dsSrc = createSource({ gapMs: 0, pauseMs: 30_000 });
+const gtSrc = createSource({ gapMs: 2600, pauseMs: 30_000 });
+const rcSrc = createSource({ gapMs: 900, pauseMs: 30_000 });
 
-export class RateLimited extends Error {}
-
-async function getJson(url: string): Promise<unknown> {
-  const res = await fetch(url, { headers: { accept: "application/json" } });
-  if (res.status === 429) throw new RateLimited("limită de cereri");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-function cached<T>(url: string, ttlMs: number): T | undefined {
-  const c = cache.get(url);
-  return c && Date.now() - c.at < ttlMs ? (c.data as T) : undefined;
-}
-
-async function ds<T>(path: string, ttlMs = 4000): Promise<T> {
-  const url = DS + path;
-  const hit = cached<T>(url, ttlMs);
-  if (hit) return hit;
-  const data = (await getJson(url)) as T;
-  remember(url, data);
-  return data;
-}
-
-/** Coadă cu pauză minimă între cereri și oprire 30 s după un 429. */
-function queue(gapMs: number) {
-  let chain: Promise<unknown> = Promise.resolve();
-  let nextAt = 0;
-  let pausedUntil = 0;
-  return function <T>(url: string, ttlMs: number): Promise<T> {
-    const hit = cached<T>(url, ttlMs);
-    if (hit) return Promise.resolve(hit);
-    const run = async () => {
-      const hit2 = cached<T>(url, ttlMs);
-      if (hit2) return hit2;
-      const wait = Math.max(nextAt, pausedUntil) - Date.now();
-      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-      nextAt = Date.now() + gapMs;
-      try {
-        const data = (await getJson(url)) as T;
-        remember(url, data);
-        return data;
-      } catch (e) {
-        if (e instanceof RateLimited) pausedUntil = Date.now() + 30_000;
-        throw e;
-      }
-    };
-    const p = chain.then(run, run);
-    chain = p.catch(() => undefined);
-    return p;
-  };
-}
-
-const gtQ = queue(2600);
-const rcQ = queue(900);
+const ds = <T,>(path: string, ttlMs = 4000) => dsSrc.get<T>(DS + path, ttlMs);
+const gtQ = gtSrc.get;
+const rcQ = rcSrc.get;
 const gt = <T,>(chain: Chain, path: string, ttlMs: number) => gtQ<T>(`${GT}/${chain}${path}`, ttlMs);
 
 // ---------- DexScreener ----------

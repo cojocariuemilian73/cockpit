@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
-import type { LimitOrder, PriceAlert, TapeTrade, Token, Trade } from "../domain/types";
+import type { BrakeEvent, LimitOrder, LiveTx, PriceAlert, TapeTrade, Token, Trade } from "../domain/types";
 import { fmtPct, fmtUsd } from "../domain/rules";
 import { lessons } from "../domain/signals";
-import { markToMarket, positionValue, stopPrice } from "../execution/executor";
+import { exitLegs, markToMarket, positionValue, stopPrice } from "../execution/executor";
+import { brakeImpact, setupJournal } from "../domain/journal";
 import { marketData } from "../data/market";
 import { REASON } from "../store/cockpit";
 import { Alerts, Holders } from "./Market";
@@ -19,6 +20,9 @@ interface Props {
   orders: LimitOrder[];
   alerts: PriceAlert[];
   brakeHits: number;
+  brakeLog: BrakeEvent[];
+  bankrollUsd: number;
+  liveTxs: LiveTx[];
   now: number;
   sellConfirm: string | null;
   onSell: (id: string, pct: number, confirmed?: boolean) => void;
@@ -96,11 +100,11 @@ function Positions(p: Props) {
               return (
                 <Fragment key={t.id}>
                   <tr>
-                    <td><button className="link-cell" onClick={() => p.onSelect(t.tokenId)}><b>{t.symbol}</b></button>{t.tpHit && <span className="mini-tag">TP luat</span>}</td>
+                    <td><button className="link-cell" onClick={() => p.onSelect(t.tokenId)}><b>{t.symbol}</b></button>{t.mode === "live" && <span className="mini-tag warn">LIVE</span>}{t.tpHit && <span className="mini-tag">TP luat</span>}{p.liveTxs.some((x) => x.tradeId === t.id) && <span className="mini-tag" title="Vânzarea așteaptă confirmarea providerului">vânzare în zbor</span>}</td>
                     <td className="num r">{fmtUsd(t.sizeUsd)}</td>
                     <td className="num r">{fmtUsd(positionValue(t, px))}</td>
                     <td className="r"><span className={`num ${pnl >= 0 ? "pos" : "neg"}`}>{fmtPct((pnl / t.sizeUsd) * 100)}</span> <Signed v={pnl} /></td>
-                    <td className="num r dim">−{Math.max(0, stopDist).toFixed(1)}%</td>
+                    <td className="num r dim" title={exitLegs(t).map((l) => `${l.label}: ${l.state}`).join(" · ")}>−{Math.max(0, stopDist).toFixed(1)}%</td>
                     <td><Toggle2x t={t} onToggle={() => p.onToggle2x(t.id)} /></td>
                     <td className="hide-sm dim ell thesis-cell" title={t.thesis.text}>{t.thesis.text}</td>
                     <td className="r actions">
@@ -121,6 +125,9 @@ function Positions(p: Props) {
                   </tr>
                   {edit === t.id && (
                     <tr className="edit-row"><td colSpan={8}>
+                      <ul className="legs" aria-label="Planul de ieșire">
+                        {exitLegs(t).map((l) => <li key={l.key} className={`leg-${l.state}`}>{l.label} <span className="num dim">{fmtPrice(l.price)}</span> <b>{l.state}</b></li>)}
+                      </ul>
                       <label>TP +<input className="in num xs" type="number" value={t.tpPct >= 1e6 ? "" : t.tpPct} placeholder="off" min={1} step={10} disabled={t.tpHit} onChange={(e) => p.onEdit(t.id, { tpPct: parseFloat(e.target.value) })} />%</label>
                       <label>SL −<input className="in num xs" type="number" value={t.slPct} min={1} max={t.slPct} step={1} disabled={t.tpHit || !!t.recovered} onChange={(e) => p.onEdit(t.id, { slPct: parseFloat(e.target.value) })} />%</label>
                       <label>Trailing după TP<input className="in num xs" type="number" value={t.trailPct} min={0} step={5} onChange={(e) => p.onEdit(t.id, { trailPct: parseFloat(e.target.value) })} />%</label>
@@ -169,6 +176,7 @@ function History(p: Props) {
         <div><dt>Frâna a intervenit</dt><dd className="num">{l.brakeHits}×</dd></div>
       </dl>
       <p className="lesson-note">{l.note}</p>
+      <Journal {...p} />
       {history.length ? (
         <table className="grid">
           <thead><tr><th>token</th><th>ieșire</th><th>intrare</th><th className="r">investit</th><th className="r">rezultat</th><th className="r">când</th><th>notiță</th></tr></thead>
@@ -187,6 +195,35 @@ function History(p: Props) {
           </tbody>
         </table>
       ) : <p className="empty">Încă niciun trade închis. Lecțiile apar după primele ieșiri.</p>}
+    </>
+  );
+}
+
+/** Jurnalul pe tip de setup: unde câștigi și unde pierzi, inclusiv deciziile oprite de frână. */
+function Journal(p: Props) {
+  const rows = setupJournal(p.trades, p.brakeLog, p.bankrollUsd);
+  if (!rows.length) return null;
+  const imp = brakeImpact(p.trades);
+  return (
+    <>
+      <table className="grid journal">
+        <thead><tr><th>setup</th><th className="r">trade-uri</th><th className="r">câștigate</th><th className="r">medie</th><th className="r">rezultat</th><th className="r" title="Blocate de frână sau abandonate după avertisment">oprite</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <td>{r.move === "spike" ? "spike" : "normală"} · {r.size} · <span className={r.brake === "cu frână" ? "warn-t" : "dim"}>{r.brake}</span></td>
+              <td className="num r">{r.trades}</td>
+              <td className="num r">{r.closed ? `${r.wins}/${r.closed}` : "—"}</td>
+              <td className="num r">{r.avgPnlPct === null ? "—" : fmtPct(r.avgPnlPct)}</td>
+              <td className="r">{r.closed ? <Signed v={r.pnlUsd} /> : <span className="dim">—</span>}</td>
+              <td className="num r dim">{r.stopped || "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {imp.overridden.n > 0 && (
+        <p className="lesson-note">Peste frână: <Signed v={imp.overridden.pnlUsd} /> din {imp.overridden.n} · fără frână: <Signed v={imp.clean.pnlUsd} /> din {imp.clean.n}.</p>
+      )}
     </>
   );
 }

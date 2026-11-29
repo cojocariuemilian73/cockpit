@@ -1,7 +1,7 @@
 # Cockpit — arhitectura
 
 Un ecran (100vh, 3 coloane), un motor pur, margini subțiri. Regulile utilizatorului sunt date; motorul le transformă în decizii explicabile.
-Totul rulează pe hârtie (DEMO, 10 SOL). LIVE e doar **pregătit** pentru wallet/RPC: nu există portofel conectat și nicio execuție reală.
+DEMO rulează pe hârtie (10 SOL simulați). LIVE are arhitectura completă (wallet, gardieni, Kill-Switch, coadă, reconciliere), dar providerul de execuție e **neconfigurat**: nicio tranzacție nu pleacă on-chain.
 
 ```
 src/
@@ -12,6 +12,8 @@ src/
     brake.ts         assessBuy → BrakeDecision (frâna asimetrică) · needsSellConfirm
     tilt.ts          consecutiveLosses · entriesInWindow (Burst Cadence) · antiTilt
     labels.ts        etichetele unice: N/A · Date indisponibile · Demo · Fallback local
+    live.ts          LIVE pur: liveCapability · liveBuyIssues (gardieni) · reconcile · expireTxs · DEFAULT_LIVE
+    journal.ts       setupJournal (spike/normal × mărime × frână, cu deciziile oprite) · brakeImpact
     signals.ts       contractVerdict · traction (5m) · xSignal · filterTokens · filterTweets · lessons
     invariants.ts    badValues (NaN / Infinity / null) · checkInvariants (balanță ≥ 0, cantități, registrul numerarului)
     schema.ts        exportDurable · parseImport (validare strictă, apoi invariante)
@@ -20,8 +22,11 @@ src/
     fixtures.ts      date fixe pentru teste
   execution/
     executor.ts      quoteBuy (sumă netă, taxă, comision, impact) · sellPart (limitat la 100%, praful se închide)
-                     applyExitPlan: 2x Auto-Breakeven → TP parțial → stop / trailing → timp · avgEntry
+                     nextExitLeg (un singur loc pentru 2x → TP → stop/trailing → timp) · applyExitPlan · exitLegs · avgEntry
+    port.ts          ExecutionPort (contractul providerului) · unconfiguredPort (activ) · swapRequest
+    wallet.ts        wallet Solana din browser: doar adresa publică + balanța din RPC; nicio semnătură
   data/            marginile: rețea
+    http.ts          getJson cu timeout · cache cu TTL și mărime limitată · deduplicarea cererilor în zbor · pauză după 429
     adapters.ts      contractele MarketDataAdapter · SecurityAdapter · SocialFeedAdapter
     market.ts        marketData (DexScreener + GeckoTerminal + demo) · security (GeckoTerminal + RugCheck + insideri)
     x.ts             socialFeed: proxy X (VITE_X_PROXY) sau feed DEMO cu conturi inventate; include Wallet Tracker
@@ -50,6 +55,23 @@ src/
 - **N/A e separat:** o valoare lipsă apare ca `N/A` / „Date indisponibile”, grupată într-un singur motiv; nu e nici regulă respectată, nici atenționare de regulă, dar cere confirmare.
 - **vânzarea nu trece prin frână.** Doar Sell 100% pe o poziție ≥ `bigPositionPct` din capital cere o confirmare vizibilă.
 
+## Modul LIVE
+
+- **Capacitate explicită** (`liveCapability`): Kill-Switch, wallet, rețea, provider. Bara LIVE din panoul de execuție arată fiecare punct. „Pregătit” apare doar când toate patru sunt bifate.
+- **Gardieni la BUY** (`liveBuyIssues`, în frână): Kill-Switch, wallet, rețea, provider, plafonul LIVE pe tranzacție, balanța reală a wallet-ului (N/A blochează), alunecarea și prioritatea maxime. Toți blochează. Panoul arată cel mult 3 fapte și o singură rezolvare (Conectează / Treci în DEMO / Redu mărimea / Safe).
+- **SELL, 2x, TP, SL nu au frână.** În LIVE, pasul din planul de ieșire (`nextExitLeg`) devine o vânzare în coadă. Pe o poziție e cel mult una în zbor. Kill-Switch-ul nu oprește vânzările.
+- **Coada și reconcilierea**: `liveTxs` (queued → sent → confirmat / eșuat / necunoscut). Hook-ul trimite fiecare id o singură dată spre `executionPort`. `txSettled` trece prin `reconcile`:
+  - un id necunoscut sau un răspuns dublu nu schimbă nimic;
+  - eșecul nu atinge pozițiile;
+  - un răspuns incomplet e tratat ca eșec.
+  - După 90 s fără răspuns, tranzacția devine „necunoscută”: nu se retrimite și se verifică în wallet.
+- **Kill-Switch**: trece imediat în DEMO, anulează cumpărările netrimise și blochează BUY până la rearmare.
+- Pozițiile LIVE (`mode: "live"`) nu intră în registrul numerarului DEMO. Reset Demo le păstrează.
+
+## Jurnalul pe setup
+
+Fiecare decizie oprită sau ajustată de frână intră în `brakeLog` (blocat / oprit / renunțat / confirmat, limitat la 200). `setupJournal` grupează trade-urile și deciziile după mișcare (spike / normală), mărime față de capital (mică < 1%, medie < 3%, mare) și frână. Pentru fiecare grup arată câștigate, media %, rezultatul și câte au fost oprite. `brakeImpact` compară rezultatul trade-urilor făcute peste frână cu al celor fără frână. Tabelul e în „Istoric & Lecții”.
+
 ## Execuția în doi pași
 
 1. Ținut apăsat → `buy { nonce, tokenId, snapshotPrice }`. Același nonce de două ori e ignorat. Tokenul schimbat înseamnă că nu se execută nimic.
@@ -57,7 +79,8 @@ src/
 
 ## Starea
 
-- **Durabilă** (`Durable`), salvată în `localStorage` (`cockpit.v5`, în același format ca exportul; o stare `cockpit.v4` primește o dată regulile de insideri): mod, rețea, numerar, capital, reguli, idei, trade-uri, ordine, alerte, setări, tokenuri, watchlist, portofele urmărite, `brakeHits`, `tiltHiddenDay`. La pornire trece prin aceeași validare ca un import.
+- **Durabilă** (`Durable`), salvată în `localStorage` (`cockpit.v5`, în același format ca exportul; o stare `cockpit.v4` primește o dată regulile de insideri): mod, rețea, numerar, capital, reguli, idei, trade-uri, ordine, alerte, setări, tokenuri, watchlist, portofele urmărite, `brakeHits`, `tiltHiddenDay`, `live` (plafoane + Kill-Switch), `liveTxs`, `brakeLog`. Un export vechi fără ultimele trei primește valori implicite.
+- **De rulare** (nu se salvează): `wallet`, `provider`. La pornire trece prin aceeași validare ca un import.
 - **Efemeră** (`eph`): confirmarea de cumpărare, Sell 100% în așteptare, filtrele radarului, filtrul X, Undo, ultimul nonce. Se curăță la schimbarea tokenului (confirmările), a rețelei, la Reset Demo și la Import.
 - **Numerarul urmează registrul:** `cash = capital − Σ intrări + Σ încasări`. E verificat ca invariant după fiecare acțiune din testul cu 400 de pași aleatori.
 
@@ -83,10 +106,10 @@ La rate-limit sau eroare, niciun mesaj nu acoperă o serie existentă: dacă exi
 
 ## Ce rămâne simulat
 
-- Execuția: pe hârtie, cu alunecarea ca cost maxim. LIVE nu are portofel, RPC sau semnare.
+- Execuția: pe hârtie, cu alunecarea ca cost maxim. În LIVE, `executionPort` e `unconfiguredPort`: orice tranzacție se încheie cu eșec explicit. Un provider real (RPC + agregator, semnătură în wallet) se pune în `execution/port.ts` și se testează separat, pe sume mici.
 - Tokenurile demo, istoricul și banda lor: generate din seed.
 - Feed-ul X și Wallet Tracker: DEMO, cu conturi inventate, până la un proxy propriu.
 - Bundle la lansare: fără sursă gratuită (apare ca N/A). Istoricul dev-ului vine doar când RugCheck îl are.
 - Numerarul DEMO e ținut în $; afișarea în SOL urmează prețul SOL (10 SOL exact la pornire și la Reset).
 
-Pornire: `npm run dev` (port 5190) · teste: `npm test` (69) · publicare: `npm run deploy`.
+Pornire: `npm run dev` (port 5190) · teste: `npm test` (88) · publicare: `npm run deploy`.

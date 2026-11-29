@@ -6,13 +6,14 @@ import { countWords, evaluateToken, fmtDuration, fmtUsd, sizeCeilingUsd } from "
 import { HIGH_RISK_SCORE, riskScore, type RiskView } from "./risk";
 import { quoteBuy, type Quote } from "../execution/executor";
 import { NA, UNAVAILABLE } from "./labels";
+import { liveBuyIssues, type LiveContext } from "./live";
 
 export type BrakeSeverity = "none" | "caution" | "high" | "block";
 export type BrakeAction = "proceed" | "confirm" | "reduce" | "wait";
 
 /** O singură linie de rezolvare: ce poate face utilizatorul ca să meargă mai departe. */
 export interface BrakeFix {
-  kind: "demo" | "reduce" | "thesis" | "amount" | "token" | "wait" | "confirm";
+  kind: "demo" | "reduce" | "thesis" | "amount" | "token" | "wait" | "confirm" | "connect" | "slippage";
   text: string;
 }
 
@@ -60,6 +61,8 @@ export interface BuyInput {
   entriesInWindow: number;
   /** prețul văzut la previzualizare, dacă e o execuție */
   snapshotPrice?: number;
+  /** doar în LIVE: wallet, provider, plafoane; lipsă = LIVE neconfigurat */
+  live?: LiveContext;
 }
 
 const RANK: Record<BrakeSeverity, number> = { none: 0, caution: 1, high: 2, block: 3 };
@@ -80,7 +83,10 @@ export function assessBuy(i: BuyInput): BuyView {
   const checks = t ? evaluateToken(t, i.rules) : [];
   const risk = t ? riskScore(t, checks) : null;
   const quote = quoteBuy(t?.priceUsd ?? 0, i.sizeUsd, i.exec, t?.metrics.liquidityUsd);
-  const capUsd = Math.max(0, Math.min(sizeCeilingUsd(i.session, i.bankrollUsd), i.cashUsd));
+  const isLive = i.mode === "live";
+  // în DEMO plătești din numerarul simulat; în LIVE din wallet, cel mult cât plafonul LIVE
+  const balance = isLive ? i.live?.walletUsd ?? 0 : i.cashUsd;
+  const capUsd = Math.max(0, Math.min(sizeCeilingUsd(i.session, i.bankrollUsd), balance, isLive ? i.live?.cfg.maxBuyUsd ?? 0 : Infinity));
   const m5 = t?.change5mPct ?? 0;
   const move = m5 >= i.settings.spikePct ? "spike" : "normal";
   const reduce: BrakeFix = { kind: "reduce", text: `Redu mărimea la cel mult ${fmtUsd(capUsd)}.` };
@@ -91,9 +97,9 @@ export function assessBuy(i: BuyInput): BuyView {
   // ---- blocaje: butonul nu poate executa
   if (!t) add("block", "Niciun token ales.", "Niciun token", { kind: "token", text: "Alege un token din radar sau caută-l cu /." });
   else if (!(t.priceUsd > 0)) add("block", "Prețul lipsește: nu există cotație.", `Preț ${NA}`, { kind: "token", text: "Alege alt token: lipsește cotația." });
-  if (i.mode === "live") add("block", "Modul LIVE e doar pregătit (wallet/RPC). Nu există portofel conectat; nimic nu se execută.", "LIVE: fără execuție", { kind: "demo", text: "Treci în DEMO: execuție pe hârtie, cu 10 SOL simulați." });
+  if (isLive) for (const x of liveBuyIssues(i.live, i.sizeUsd, i.exec.slippageBps)) add("block", x.text, x.fact, x.fix);
   if (!(i.sizeUsd > 0)) add("block", "Alege o sumă.", "Sumă 0", { kind: "amount", text: "Alege o sumă (tastele 1–4)." });
-  else if (i.sizeUsd > i.cashUsd + 1e-9) add("block", `Balanța DEMO are ${fmtUsd(i.cashUsd)}; ordinul cere ${fmtUsd(i.sizeUsd)}.`, `Balanță ${fmtUsd(i.cashUsd)} < ${fmtUsd(i.sizeUsd)}`, reduce);
+  else if (!isLive && i.sizeUsd > i.cashUsd + 1e-9) add("block", `Balanța DEMO are ${fmtUsd(i.cashUsd)}; ordinul cere ${fmtUsd(i.sizeUsd)}.`, `Balanță ${fmtUsd(i.cashUsd)} < ${fmtUsd(i.sizeUsd)}`, reduce);
   const s = i.session;
   if (s.state === "cooldown" && s.cooldownUntil) {
     const left = fmtDuration(s.cooldownUntil - i.now);
@@ -101,7 +107,7 @@ export function assessBuy(i: BuyInput): BuyView {
   }
   if (s.state === "limit") add("block", `Sesiune închisă: ${s.reason}.`, "Sesiune închisă", { kind: "wait", text: "Sesiunea de azi s-a închis: reia mâine." }, true);
   const sessionCap = sizeCeilingUsd(s, i.bankrollUsd);
-  if (i.sizeUsd > sessionCap + 0.005 && i.sizeUsd <= i.cashUsd + 1e-9) add("block", `Mărimea depășește plafonul de acum (${fmtUsd(sessionCap)}).`, `Peste plafon ${fmtUsd(sessionCap)}`, reduce);
+  if (i.sizeUsd > sessionCap + 0.005 && i.sizeUsd <= balance + 1e-9) add("block", `Mărimea depășește plafonul de acum (${fmtUsd(sessionCap)}).`, `Peste plafon ${fmtUsd(sessionCap)}`, reduce);
   const missing = s.minThesisWords - countWords(i.thesisText);
   if (missing > 0) add("block", `Scrie de ce intri: încă ${missing} ${missing === 1 ? "cuvânt" : "cuvinte"}.`, `Teză: lipsesc ${missing} cuv.`, { kind: "thesis", text: `Scrie teza: încă ${missing} ${missing === 1 ? "cuvânt" : "cuvinte"}.` });
   for (const c of checks) if (c.status === "fail") add("block", `${c.label} — are ${c.actual}.`, `${c.label}: ${c.actual}`, otherToken);
