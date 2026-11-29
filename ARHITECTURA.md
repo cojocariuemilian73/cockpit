@@ -140,6 +140,15 @@ Comutatorul este lângă BUY / SELL (`settings.uiMode`, implicit Ghidat). Schimb
   - snipe, vârsta wallet-ului dev și X refolosit rămân N/A: nu au sursă gratuită.
 - Stresul „Date lipsă / 429” șterge și Trap Check, iar „Restabilește” îl readuce.
 
+## Temă (paleta Kairos)
+
+Culorile stau într-un singur bloc `:root` din `styles.css`. Hex-urile Kairos vin din `kairos/src/app/globals.css`:
+- fundal `#0d0d0d`, panou `#171717`, card `#1c1c1c`, linie `#3c3c3c`;
+- text `#ffffff` / `#c8c8c8` / `#8f8f8f`;
+- accent alb cu hover `#e2e2e2`, alertă `#ff7a86`.
+
+Tokenii semantici sunt `--bg-app`, `--bg-panel`, `--bg-card`, `--border-subtle`, `--text-primary`, `--text-muted`, `--accent-kairos`, `--status-ok`, `--status-warn`, `--status-danger`. Variabilele vechi (`--bg`, `--panel`, `--line`, `--text`, `--pass`, `--fail`…) sunt alias-uri, iar transparențele sunt `color-mix` pe tokeni. Pentru altă paletă se schimbă doar blocul `--kairos-*`. Verdele și galbenul de stare rămân, pentru că sunt semnale de trading.
+
 ## J7 Social Bridge & Quick-Ingest
 
 `data/j7Bridge.ts` aduce alertele J7 în Cockpit, fără chei și fără credențiale. Un URL cu utilizator/parolă sau cu parametri de tip cheie/token e refuzat.

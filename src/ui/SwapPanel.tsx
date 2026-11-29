@@ -7,7 +7,7 @@ import type { RiskView } from "../domain/risk";
 import { PRESETS } from "../domain/defaults";
 import { markToMarket, positionValue } from "../execution/executor";
 import { NATIVE } from "../data/market";
-import { NA, DEMO } from "../domain/labels";
+import { NA } from "../domain/labels";
 import { NATIVE_PRESETS, type Draft, type PendingBuy } from "../store/cockpit";
 import { fmtPrice } from "./TokenStrip";
 import { amountPresets, guideSteps, holdMs, plainWhy, sizeModeOf, uiModeOf, visiblePresets, type UiMode } from "../domain/guide";
@@ -269,7 +269,7 @@ export function SwapPanel(p: Props) {
             <span className={q.impactPct !== null && q.impactPct >= 1 ? "warn-t" : ""}>impact {q.impactPct === null ? NA : `${q.impactPct.toLocaleString("ro-RO", { maximumFractionDigits: 2 })}%`}</span>
             <span>net {fmtUsd(q.netUsd)}</span>
             <span>taxă {fmtUsd(q.feeUsd)}</span>
-            <span>comision {fmtUsd(q.commissionUsd)}</span>
+            {q.commissionUsd > 0 && <span>comision {fmtUsd(q.commissionUsd)}</span>}
           </p>
 
           <div className={`brake brake-${dec.severity}`}>
@@ -285,7 +285,12 @@ export function SwapPanel(p: Props) {
               </ul>
             )}
             {dec.fix && <Fix fix={dec.fix} onAct={fixAction} />}
-            {why && <p className="why">{why}</p>}
+            {why && (
+              <details className="why-more">
+                <summary>De ce?</summary>
+                <p className="why">{why}</p>
+              </details>
+            )}
             <details className="brake-more" open={p.detailsOpen} onToggle={(e) => p.onDetails((e.target as HTMLDetailsElement).open)}>
               <summary>
                 Teză și detalii
@@ -323,7 +328,8 @@ export function SwapPanel(p: Props) {
             </HoldButton>
           )}
           {/* în LIVE, bara de stare de sus spune deja ce e conectat; aici doar când totul e gata */}
-          {(p.mode === "demo" || p.liveReady) && <p className="paper">{p.mode === "demo" ? `${DEMO}: bani simulați, nicio tranzacție reală.` : "LIVE: tranzacțiile pleacă prin providerul configurat, după confirmarea din wallet."}</p>}
+          {/* DEMO se vede deja în antet; aici rămâne doar avertismentul LIVE */}
+          {p.mode === "live" && p.liveReady && <p className="paper">LIVE: tranzacțiile pleacă prin providerul configurat, după confirmarea din wallet.</p>}
         </>
       )}
     </section>

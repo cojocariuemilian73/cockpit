@@ -57,6 +57,15 @@ export function TokenStrip({ token, pro = false, starred, onStar }: { token: Tok
   const top10 = token.metrics.top10Pct;
   const lp = token.rug?.lpLockedPct;
   const ins = token.metrics.insiderPct;
+  const badges: { key: string; name: string; ok: boolean | undefined; label: string | [string, string, string]; title?: string }[] = [
+    { key: "mint", name: "Mint", ok: token.flags.mintRenounced, label: ["Mint off", "Mint ON", "Mint N/A"] },
+    { key: "freeze", name: "Freeze", ok: token.flags.freezeRenounced, label: ["Freeze off", "Freeze ON", "Freeze N/A"] },
+    { key: "lp", name: "LP", ok: token.flags.lpBurned, label: lp !== undefined ? `LP ${Math.round(lp)}% blocat` : ["LP burned", "LP neblocat", "LP N/A"], title: lp !== undefined ? `LP blocat/ars: ${lp.toFixed(1)}%` : undefined },
+    { key: "top10", name: "Top10", ok: top10 === undefined ? undefined : top10 < 30, label: top10 !== undefined ? `Top10 ${top10.toFixed(0)}%` : "Top10 N/A" },
+    { key: "ins", name: "Insideri", ok: ins === undefined ? undefined : ins <= 20, label: ins !== undefined ? `Insideri ${Math.round(ins)}%` : "Insideri N/A", title: ins !== undefined ? "Cât dețin portofelele legate între ele (RugCheck)" : undefined },
+  ];
+  const known = badges.filter((b) => b.ok !== undefined);
+  const missing = badges.filter((b) => b.ok === undefined).map((b) => b.name);
   return (
     <div className="strip">
       <TokenLogo token={token} size={30} />
@@ -83,11 +92,9 @@ export function TokenStrip({ token, pro = false, starred, onStar }: { token: Tok
         </>}
       </dl>
       <div className="strip-badges">
-        <Badge ok={token.flags.mintRenounced} label={["Mint off", "Mint ON", "Mint N/A"]} />
-        <Badge ok={token.flags.freezeRenounced} label={["Freeze off", "Freeze ON", "Freeze N/A"]} />
-        <Badge ok={token.flags.lpBurned} label={lp !== undefined ? `LP ${Math.round(lp)}% blocat` : ["LP burned", "LP neblocat", "LP N/A"]} title={lp !== undefined ? `LP blocat/ars: ${lp.toFixed(1)}%` : undefined} />
-        <Badge ok={top10 === undefined ? undefined : top10 < 30} label={top10 !== undefined ? `Top10 ${top10.toFixed(0)}%` : "Top10 N/A"} />
-        <Badge ok={ins === undefined ? undefined : ins <= 20} label={ins !== undefined ? `Insideri ${Math.round(ins)}%` : "Insideri N/A"} title={ins !== undefined ? "Cât dețin portofelele legate între ele (RugCheck)" : undefined} />
+        {/* insignele cu valoare rămân la vedere; cele N/A se strâng într-un singur chip, cu lista în tooltip */}
+        {known.map((b) => <Badge key={b.key} ok={b.ok} label={b.label} title={b.title} />)}
+        {missing.length > 0 && <span className="sbadge sbadge-unk" title={`${UNAVAILABLE}: ${missing.join(", ")}`}>N/A ×{missing.length}</span>}
         <TrapBadge token={token} />
         {token.rug && <Badge ok={token.rug.score < 5} label={`RC ${token.rug.score}/10`} title={`RugCheck: ${token.rug.risks.map((r) => r.name).join(", ") || "fără riscuri"}`} />}
         {token.socials?.x && <a className="sbadge sbadge-link" href={token.socials.x} target="_blank" rel="noreferrer noopener">X <ExternalLink size={10} strokeWidth={2} /></a>}

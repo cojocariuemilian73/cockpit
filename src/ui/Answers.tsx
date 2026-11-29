@@ -14,12 +14,13 @@ export function Answers({ token, checks, risk, tweets, now, j7 = false }: { toke
 
   return (
     <div className="answers" role="group" aria-label="Rezumatul tokenului">
-      <div className={`ans ans-${v?.level ?? "atentie"}`}>
+      <div className={`ans ans-${v?.level ?? "atentie"}`} title={v?.reason}>
         <ShieldIcon size={15} strokeWidth={2} aria-hidden />
         <div className="ans-txt">
           <span className="ans-q">Contract</span>
           <b>{v?.label ?? NA}</b>
-          <span className="ans-why ell" title={v?.reason}>{v?.reason ?? "se evaluează"}</span>
+          {/* explicația lungă stă în tooltip; la vedere rămâne doar verdictul */}
+          {!v && <span className="ans-why">se evaluează</span>}
         </div>
       </div>
 
